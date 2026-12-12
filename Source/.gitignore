@@ -1,0 +1,15 @@
+# Build output and local dependencies
+App/
+Tools/toolchain/
+Tools/dl/
+Tools/build/
+**/target/
+**/__pycache__/
+*.pyc
+*.pyo
+*.log
+.env
+.env.*
+!.env.example
+*.session
+*.session-journal

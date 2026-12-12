@@ -1,0 +1,14 @@
+App/data/
+Source/Tools/toolchain/
+Source/Tools/dl/
+Source/Tools/build/
+**/target/
+**/__pycache__/
+*.pyc
+*.pyo
+*.log
+.env
+.env.*
+!.env.example
+*.session
+*.session-journal

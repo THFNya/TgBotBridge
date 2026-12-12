@@ -1,0 +1,2 @@
+79c027b0ff02518663be0cf2fecd1544a263edc5917d13629a4d3824c3ad696d  App/TgBotBridge.exe
+4926a2b6c641edb9dded7b691a8f6f8f0e52c6e2b3ee0ee88a9d240a3a0b62c2  App/components.zip
