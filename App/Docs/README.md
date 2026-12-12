@@ -59,16 +59,19 @@ Telegram
 
 Подробно: [BOT_API.md](BOT_API.md).
 
+## Как создавался проект
+
+Приложение спроектировано и реализовано с помощью ИИ-ассистента
+**OpenCode / DeepSeek V4.1 Flash**: архитектура, Rust-код, интеграция
+tg-ws-proxy и botproxybridge, скрипты сборки и документация. Владелец проекта
+определял требования, принимал решения и проверял работу на Windows.
+
 ## Документация
 
 - [ARCHITECTURE.md](ARCHITECTURE.md)
 - [USER_GUIDE.md](USER_GUIDE.md)
 - [BOT_API.md](BOT_API.md)
 - [BUILD.md](BUILD.md)
-- [TESTING.md](TESTING.md)
 - [COMPONENTS.md](COMPONENTS.md)
-- [DECISIONS.md](DECISIONS.md)
 - [SECURITY.md](SECURITY.md)
-- [REPORT.md](REPORT.md)
-- [ROADMAP.md](ROADMAP.md)
 - [CHANGELOG.md](CHANGELOG.md)

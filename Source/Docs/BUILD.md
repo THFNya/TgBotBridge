@@ -117,7 +117,7 @@ App/
 ```
 
 `components.zip` распаковывается при первом запуске в
-`%LOCALAPPDATA%\TgBotBridge\runtime\components`. Это даёт ~20 файлов в `App`
+`%LOCALAPPDATA%\TgBotBridge\runtime\components`. Это даёт ~12 файлов в `App`
 вместо ~1250 и ускоряет копирование папки.
 
 ## Проверка
@@ -148,6 +148,6 @@ $s.Contains("requireAdministrator")
 
 ## Размер
 
-`App` — около 20 файлов, ~24 МБ (`TgBotBridge.exe` + `components.zip` + docs).
+`App` — около 12 файлов, ~20 МБ (`TgBotBridge.exe` + `components.zip` + docs).
 Распакованный runtime в `%LOCALAPPDATA%` — ~55–60 МБ, создаётся один раз при
 первом запуске и переиспользуется.
