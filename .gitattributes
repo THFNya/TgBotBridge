@@ -1,0 +1,18 @@
+# GitHub Linguist: не считать встроенные сторонние исходники языком проекта.
+# Первый код проекта — Rust в Source/Tools/src/app.
+
+Source/Tools/src/app/** linguist-language=Rust
+Source/Tools/scripts/** linguist-language=PowerShell
+
+# Vendored third-party source
+Source/Tools/src/tg-ws-proxy/** linguist-vendored
+Source/Tools/src/thirdparty/** linguist-vendored
+
+# Built app and docs
+App/** linguist-vendored
+Source/Docs/** linguist-documentation
+Docs/** linguist-documentation
+
+# Python bytecode / caches, if they ever appear
+**/__pycache__/** linguist-vendored
+**/*.pyc linguist-vendored
