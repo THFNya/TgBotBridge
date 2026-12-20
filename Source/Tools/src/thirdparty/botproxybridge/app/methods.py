@@ -3,12 +3,15 @@ from __future__ import annotations
 import json
 import logging
 import re
+import time
 from typing import Any
 
 from telethon import Button, TelegramClient
 from telethon.tl.functions.bots import SetBotCommandsRequest
 from telethon.tl.functions.messages import SetBotCallbackAnswerRequest
 from telethon.tl.types import BotCommand, BotCommandScopeDefault
+
+from app.converters import chat_to_bot_api
 
 logger = logging.getLogger(__name__)
 
@@ -63,11 +66,50 @@ def _chat_id(value: Any) -> Any:
     return value
 
 
-def _msg_result(msg, chat_id) -> dict[str, Any]:
+def _fallback_chat(chat_id: Any) -> dict[str, Any]:
+    cid = chat_id
+    if not isinstance(cid, bool):
+        try:
+            cid = int(cid)
+        except (TypeError, ValueError):
+            pass
+    if isinstance(cid, int):
+        if cid < 0:
+            chat_type = "supergroup" if cid <= -1000000000000 else "group"
+        else:
+            chat_type = "private"
+        return {"id": cid, "type": chat_type}
+    return {"id": cid, "type": "private"}
+
+
+def _chat_from_entity(entity, fallback_chat_id: Any = None) -> dict[str, Any]:
+    if entity is not None:
+        payload = chat_to_bot_api(entity)
+        if payload.get("id") is not None and payload.get("type"):
+            return payload
+    return _fallback_chat(fallback_chat_id)
+
+
+async def _message_chat(msg, fallback_chat_id: Any) -> dict[str, Any]:
+    get_chat = getattr(msg, "get_chat", None)
+    if callable(get_chat):
+        try:
+            entity = await get_chat()
+        except Exception:
+            entity = None
+        if entity is not None:
+            return _chat_from_entity(entity)
+    chat_id = getattr(msg, "chat_id", None)
+    if chat_id is None:
+        chat_id = fallback_chat_id
+    return _fallback_chat(chat_id)
+
+
+async def _msg_result(msg, chat_id) -> dict[str, Any]:
     return {
         "message_id": msg.id,
         "date": int(msg.date.timestamp()) if getattr(msg, "date", None) else 0,
-        "chat": {"id": int(chat_id) if str(chat_id).lstrip("-").isdigit() else chat_id},
+        "chat": await _message_chat(msg, chat_id),
         "text": msg.message or "",
     }
 
@@ -142,7 +184,7 @@ async def call_bot_api(
         if payload.get("reply_to_message_id") is not None:
             kwargs["reply_to"] = int(payload["reply_to_message_id"])
         msg = await client.send_message(**kwargs)
-        return _msg_result(msg, chat_id)
+        return await _msg_result(msg, chat_id)
 
     if method == "editMessageText":
         chat_id = _chat_id(payload["chat_id"])
@@ -163,9 +205,19 @@ async def call_bot_api(
             msg = await client.edit_message(**kwargs)
         except Exception as exc:
             if "not modified" in str(exc).lower() or "MessageNotModified" in type(exc).__name__:
-                return {"message_id": message_id, "chat": {"id": chat_id}, "text": text}
+                entity = None
+                try:
+                    entity = await client.get_entity(chat_id)
+                except Exception:
+                    pass
+                return {
+                    "message_id": message_id,
+                    "date": int(time.time()),
+                    "chat": _chat_from_entity(entity, chat_id),
+                    "text": text,
+                }
             raise
-        return _msg_result(msg, chat_id)
+        return await _msg_result(msg, chat_id)
 
     if method == "deleteMessage":
         await client.delete_messages(_chat_id(payload["chat_id"]), [int(payload["message_id"])])
@@ -199,7 +251,7 @@ async def call_bot_api(
             force_document=True,
             parse_mode=_parse_mode(payload.get("parse_mode")),
         )
-        return _msg_result(msg, chat_id)
+        return await _msg_result(msg, chat_id)
 
     if method == "sendPhoto":
         chat_id = _chat_id(payload["chat_id"])
@@ -213,7 +265,7 @@ async def call_bot_api(
         bio = BytesIO(content)
         bio.name = filename
         msg = await client.send_file(chat_id, bio, caption=caption, parse_mode=_parse_mode(payload.get("parse_mode")))
-        return _msg_result(msg, chat_id)
+        return await _msg_result(msg, chat_id)
 
     if method == "getFile":
         if not file_registry:

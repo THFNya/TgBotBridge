@@ -29,6 +29,8 @@ def chat_to_bot_api(chat) -> dict[str, Any]:
         chat_type = "supergroup"
     elif getattr(chat, "title", None):
         chat_type = "group"
+        if chat_id > 0:
+            chat_id = -chat_id
     else:
         chat_type = "private"
     return {
@@ -105,8 +107,10 @@ async def message_to_bot_api(event, file_registry) -> dict[str, Any]:
             "file_size": int(getattr(msg.file, "size", 0) or 0),
         }
 
-    if not data.get("text") and msg.message:
-        data["caption"] = msg.message
+    if any(k in data for k in ("voice", "audio", "photo", "document")):
+        data.pop("text", None)
+        if msg.message:
+            data["caption"] = msg.message
 
     return data
 
