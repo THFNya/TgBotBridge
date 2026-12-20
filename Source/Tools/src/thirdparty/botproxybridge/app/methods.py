@@ -222,24 +222,57 @@ async def call_bot_api(
         return await file_registry.ensure_downloaded(client, token_key, file_id)
 
     if method == "getChat":
-        entity = await client.get_entity(_chat_id(payload["chat_id"]))
+        raw_chat_id = payload["chat_id"]
+        entity = await client.get_entity(_chat_id(raw_chat_id))
         username = getattr(entity, "username", None)
-        title = getattr(entity, "title", None) or getattr(entity, "first_name", None) or str(payload["chat_id"])
+        first_name = getattr(entity, "first_name", None)
+        last_name = getattr(entity, "last_name", None)
+        title = getattr(entity, "title", None)
         is_channel = getattr(entity, "broadcast", False) or type(entity).__name__ == "Channel"
         is_megagroup = getattr(entity, "megagroup", False)
         if is_channel and not is_megagroup:
             chat_type = "channel"
         elif is_megagroup:
             chat_type = "supergroup"
-        elif getattr(entity, "title", None):
+        elif title:
             chat_type = "group"
         else:
             chat_type = "private"
-        return {
-            "id": entity.id if getattr(entity, "id", None) is not None else payload["chat_id"],
+
+        entity_id = getattr(entity, "id", None)
+        if entity_id is None:
+            chat_id = raw_chat_id
+        else:
+            entity_id = int(entity_id)
+            if chat_type in ("channel", "supergroup"):
+                chat_id = int(f"-100{entity_id}") if entity_id > 0 else entity_id
+            elif chat_type == "group" and entity_id > 0:
+                chat_id = -entity_id
+            else:
+                chat_id = entity_id
+
+        result: dict[str, Any] = {
+            "id": chat_id,
             "type": chat_type,
-            "title": title,
-            "username": username,
+            # Required by Bot API ChatFullInfo (python-telegram-bot 22.x).
+            "accent_color_id": 0,
+            "max_reaction_count": 11,
+            "accepted_gift_types": {
+                "unlimited_gifts": False,
+                "limited_gifts": False,
+                "unique_gifts": False,
+                "premium_subscription": False,
+                "gifts_from_channels": False,
+            },
         }
+        if chat_type == "private":
+            result["first_name"] = first_name or title or str(raw_chat_id)
+            if last_name:
+                result["last_name"] = last_name
+        else:
+            result["title"] = title or first_name or str(raw_chat_id)
+        if username:
+            result["username"] = username
+        return result
 
     raise ValueError(f"Unsupported method: {method}")
