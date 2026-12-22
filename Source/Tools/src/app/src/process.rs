@@ -1,7 +1,7 @@
 use crate::config::{
     is_hex_secret, parse_dc_ips, parse_domain_list, parse_tokens, AppConfig, Paths,
 };
-use crate::update::{apply_updates, UpdateStatus};
+use crate::update::{apply_updates, UpdateOutcome, UpdateStatus};
 use std::fs::{self, OpenOptions};
 use std::os::windows::io::AsRawHandle;
 use std::os::windows::process::CommandExt;
@@ -244,7 +244,7 @@ fn manager_loop(
                 });
                 let mut cfg = config.read().map(|c| c.clone()).unwrap_or_default();
                 match apply_updates(&paths, &mut cfg, &update_status) {
-                    Ok(()) => {
+                    Ok(UpdateOutcome::Components) => {
                         if let Ok(mut guard) = config.write() {
                             *guard = cfg;
                         }
@@ -258,6 +258,17 @@ fn manager_loop(
                             next_restart = None;
                             restart_count = 0;
                         }
+                    }
+                    Ok(UpdateOutcome::AppRestart) => {
+                        if let Ok(mut guard) = config.write() {
+                            *guard = cfg;
+                        }
+                        state.with(|s| {
+                            s.last_action = "Перезапуск для обновления".into();
+                            s.error = None;
+                        });
+                        // Application will close itself after seeing restart_required;
+                        // the external updater script copies files and starts it again.
                     }
                     Err(err) => {
                         crate::log_line(&format!("Update failed: {err}"));

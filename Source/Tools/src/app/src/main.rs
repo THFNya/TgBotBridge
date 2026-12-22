@@ -14,7 +14,7 @@ use process::{Backend, BackendCommand};
 use std::fs::OpenOptions;
 use std::io::Write;
 use std::sync::{Arc, Mutex, OnceLock, RwLock};
-use update::{AvailableUpdates, UpdateStatus};
+use update::{AvailableUpdates, UpdateStatus, APP_CURRENT_VERSION};
 use windows_sys::Win32::Foundation::SYSTEMTIME;
 use windows_sys::Win32::System::SystemInformation::GetLocalTime;
 
@@ -88,6 +88,7 @@ fn main() {
     let shared = Arc::new(RwLock::new(cfg.clone()));
     let update_status = Arc::new(Mutex::new(UpdateStatus::default()));
     let updates = Arc::new(Mutex::new(AvailableUpdates {
+        app_current: APP_CURRENT_VERSION.to_string(),
         tgws_current: cfg.components.tgws_version.clone(),
         ..Default::default()
     }));

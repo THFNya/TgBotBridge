@@ -37,12 +37,13 @@ TgBotBridge закрывает этот разрыв: поднимает лок�
 - Локальный HTTP Bot API для Home Assistant, aiogram, python-telegram-bot
   и других клиентов Bot API.
 - Работа через MTProto и tg-ws-proxy (WebSocket / Cloudflare fallback).
-- Поддержка основных методов: `getMe`, `getUpdates`, `sendMessage`,
+- Поддержка основных методов: `getChat`, `getMe`, `getUpdates`, `sendMessage`,
   `sendPhoto`, `sendDocument`, `editMessageText`, `deleteMessage`,
   `answerCallbackQuery`, `setMyCommands`, `getFile` и другие.
 - Настройка `api_id` / `api_hash` и списка разрешённых токенов ботов.
 - Смена портов Bot API и tg-ws-proxy прямо в интерфейсе.
-- Автоматическая проверка и установка обновлений tg-ws-proxy с GitHub.
+- Автоматическая проверка и установка обновлений самого TgBotBridge (из
+  ZIP-архива последнего GitHub-релиза) и tg-ws-proxy.
 - Автозапуск через Планировщик задач Windows без повторного UAC.
 - Иконка в трее: двойной клик — показать/скрыть окно, правая кнопка — меню
   («Показать настройки», «Остановить службы», «Выход»).
@@ -139,10 +140,12 @@ Windows-машине.
 
 ## Статус
 
-Версия **1.0.0** — первый публичный релиз. Основной функционал проверен на
-Windows: запуск tg-ws-proxy, Bot API-шлюз (`/health`, обработка запросов),
-трей, сворачивание, автозапуск и компактная сборка. Полный сценарий с
-конкретным ботом Home Assistant зависит от его `api_id`/`api_hash` и токена.
+Версия **1.1.0** — исправления совместимости Bot API с
+python-telegram-bot 22.x (Home Assistant) и автоматическое обновление
+приложения из GitHub Releases. Проверено на Windows: запуск tg-ws-proxy,
+Bot API-шлюз, `getChat`/`getUpdates`/`sendMessage`, трей, сворачивание,
+автозапуск и компактная сборка. Полный сценарий с конкретным ботом Home
+Assistant зависит от его `api_id`/`api_hash` и токена.
 
 ## Лицензии
 

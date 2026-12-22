@@ -336,12 +336,20 @@ impl GuiApp {
             self.spawn_update_check();
         }
 
-        let busy = self.update_status.lock().map(|s| s.busy).unwrap_or(false);
-        let finished = self
+        let (busy, finished, restart_required) = self
             .update_status
             .lock()
-            .map(|s| s.finished)
-            .unwrap_or(false);
+            .map(|s| (s.busy, s.finished, s.restart_required))
+            .unwrap_or((false, false, false));
+        if restart_required {
+            if !self.force_close {
+                self.force_close = true;
+                self.toast("Обновление загружено, перезапуск...", false);
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            }
+            ctx.request_repaint_after(Duration::from_millis(200));
+            return;
+        }
         if busy {
             self.seen_update_finished = false;
             ctx.request_repaint_after(Duration::from_millis(300));
@@ -372,11 +380,23 @@ impl GuiApp {
         {
             self.auto_update_sent = true;
             let running = self.state.snapshot().running;
-            crate::log_line("Auto-update: starting component update");
+            let app_update = updates.has_app();
+            crate::log_line(if app_update {
+                "Auto-update: starting application update"
+            } else {
+                "Auto-update: starting component update"
+            });
             self.backend.send(BackendCommand::Update {
                 start_after: running,
             });
-            self.toast("Автоматическое обновление tg-ws-proxy запущено", false);
+            self.toast(
+                if app_update {
+                    "Автоматическое обновление TgBotBridge запущено"
+                } else {
+                    "Автоматическое обновление tg-ws-proxy запущено"
+                },
+                false,
+            );
         }
     }
 
@@ -1139,8 +1159,9 @@ impl GuiApp {
         ui.heading(RichText::new("Обновления").size(24.0).color(TEXT));
         ui.label(
             RichText::new(
-                "Приложение следит за релизами tg-ws-proxy на GitHub. \
-                 При включённом автообновлении компонент заменяется и перезапускается.",
+                "Приложение следит за релизами TgBotBridge и tg-ws-proxy на GitHub. \
+                 При включённом автообновлении новая версия скачивается, \
+                 устанавливается и приложение перезапускается.",
             )
             .color(MUTED),
         );
@@ -1158,6 +1179,47 @@ impl GuiApp {
             .unwrap_or_default();
         let busy = status.busy;
 
+        card(ui, |ui| {
+            ui.label(
+                RichText::new("TgBotBridge")
+                    .size(16.0)
+                    .strong()
+                    .color(TEXT),
+            );
+            ui.label(
+                RichText::new(format!("Установлено: {}", updates.app_current)).color(MUTED),
+            );
+            ui.label(
+                RichText::new(format!(
+                    "Последний релиз: {}",
+                    if updates.app_latest.is_empty() {
+                        "—"
+                    } else {
+                        updates.app_latest.as_str()
+                    }
+                ))
+                .color(MUTED),
+            );
+            if updates.app_newer() {
+                if updates.has_app() {
+                    ui.label(
+                        RichText::new("Доступно обновление")
+                            .color(AMBER)
+                            .strong(),
+                    );
+                } else {
+                    ui.label(
+                        RichText::new("Доступно обновление, но в релизе нет ZIP-архива")
+                            .color(AMBER)
+                            .strong(),
+                    );
+                }
+            } else {
+                ui.label(RichText::new("Актуально").color(GREEN));
+            }
+        });
+
+        ui.add_space(10.0);
         card(ui, |ui| {
             ui.label(
                 RichText::new("tg-ws-proxy")
@@ -1240,7 +1302,14 @@ impl GuiApp {
                     });
                     self.show_update_dialog = false;
                 }
-                if ui.button("Открыть релизы").clicked() {
+                if ui.button("Релизы TgBotBridge").clicked() {
+                    open_url(if updates.app_release_url.is_empty() {
+                        "https://github.com/THFNya/TgBotBridge/releases"
+                    } else {
+                        updates.app_release_url.as_str()
+                    });
+                }
+                if ui.button("Релизы tg-ws-proxy").clicked() {
                     open_url("https://github.com/Flowseal/tg-ws-proxy/releases");
                 }
             });
@@ -1279,16 +1348,18 @@ impl GuiApp {
         ui.add_space(10.0);
         card(ui, |ui| {
             ui.label(
-                RichText::new("Как обновляется tg-ws-proxy")
+                RichText::new("Как работают обновления")
                     .size(14.0)
                     .strong()
                     .color(TEXT),
             );
             ui.label(
                 RichText::new(
-                    "Скачивается архив исходников нужного тега с GitHub и обновляются \
-                     каталоги proxy/ и utils/. Встроенный Python и зависимости остаются \
-                     на месте. Перед заменой службы останавливаются, после — запускаются снова.",
+                    "Для TgBotBridge скачивается ZIP-архив, прикреплённый к последнему \
+                     релизу на GitHub (TgBotBridge.exe, components.zip, Docs, licenses). \
+                     Файлы заменяются с сохранением data/, после чего приложение \
+                     перезапускается. Для tg-ws-proxy скачивается архив исходников тега \
+                     и обновляются каталоги proxy/ и utils/.",
                 )
                 .color(MUTED),
             );
@@ -1632,21 +1703,40 @@ impl GuiApp {
                 .anchor(Align2::CENTER_CENTER, [0.0, 0.0])
                 .show(ctx, |ui| {
                     ui.set_min_width(420.0);
-                    ui.label(
-                        RichText::new(format!(
-                            "tg-ws-proxy: {} → {}",
-                            updates.tgws_current, updates.tgws_latest
-                        ))
-                        .color(TEXT),
-                    );
-                    ui.add_space(6.0);
-                    ui.label(
-                        RichText::new(
-                            "Компонент будет остановлен, заменён и запущен снова. \
-                             Настройки сохранятся.",
-                        )
-                        .color(MUTED),
-                    );
+                    if updates.has_app() {
+                        ui.label(
+                            RichText::new(format!(
+                                "TgBotBridge: {} → {}",
+                                updates.app_current, updates.app_latest
+                            ))
+                            .color(TEXT),
+                        );
+                        ui.add_space(6.0);
+                        ui.label(
+                            RichText::new(
+                                "Службы будут остановлены, файлы приложения заменены, \
+                                 после чего TgBotBridge автоматически перезапустится. \
+                                 Настройки в data/ сохранятся.",
+                            )
+                            .color(MUTED),
+                        );
+                    } else {
+                        ui.label(
+                            RichText::new(format!(
+                                "tg-ws-proxy: {} → {}",
+                                updates.tgws_current, updates.tgws_latest
+                            ))
+                            .color(TEXT),
+                        );
+                        ui.add_space(6.0);
+                        ui.label(
+                            RichText::new(
+                                "Компонент будет остановлен, заменён и запущен снова. \
+                                 Настройки сохранятся.",
+                            )
+                            .color(MUTED),
+                        );
+                    }
                     ui.add_space(10.0);
                     ui.horizontal(|ui| {
                         if ui.button("Обновить сейчас").clicked() {
