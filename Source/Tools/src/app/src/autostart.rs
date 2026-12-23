@@ -36,10 +36,12 @@ pub fn enable(exe: &std::path::Path) -> Result<(), String> {
         "/F",
     ])?;
     if !out.status.success() {
-        return Err(format!(
-            "Не удалось создать задачу автозапуска: {}",
-            String::from_utf8_lossy(&out.stderr).trim()
-        ));
+        let detail = String::from_utf8_lossy(&out.stderr).trim().to_string();
+        return Err(if crate::i18n::is_en() {
+            format!("Failed to create autostart task: {detail}")
+        } else {
+            format!("Не удалось создать задачу автозапуска: {detail}")
+        });
     }
     crate::log_line("Autostart task created");
     Ok(())
@@ -51,10 +53,12 @@ pub fn disable() -> Result<(), String> {
     }
     let out = schtasks(&["/Delete", "/TN", TASK_NAME, "/F"])?;
     if !out.status.success() {
-        return Err(format!(
-            "Не удалось удалить задачу автозапуска: {}",
-            String::from_utf8_lossy(&out.stderr).trim()
-        ));
+        let detail = String::from_utf8_lossy(&out.stderr).trim().to_string();
+        return Err(if crate::i18n::is_en() {
+            format!("Failed to remove autostart task: {detail}")
+        } else {
+            format!("Не удалось удалить задачу автозапуска: {detail}")
+        });
     }
     crate::log_line("Autostart task removed");
     Ok(())

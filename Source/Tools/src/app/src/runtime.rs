@@ -10,11 +10,18 @@ use std::time::UNIX_EPOCH;
 pub fn ensure_runtime(paths: &Paths) -> Result<(), String> {
     let zip_path = paths.components_zip();
     if !zip_path.exists() {
-        return Err(format!(
-            "Не найден {}.\n\nСборка неполная: пересоберите приложение \
-             (Tools/scripts/build.ps1).",
-            zip_path.display()
-        ));
+        let path = zip_path.display();
+        return Err(if crate::i18n::is_en() {
+            format!(
+                "{path} not found.\n\nIncomplete build: rebuild the application \
+                 (Tools/scripts/build.ps1)."
+            )
+        } else {
+            format!(
+                "Не найден {path}.\n\nСборка неполная: пересоберите приложение \
+                 (Tools/scripts/build.ps1)."
+            )
+        });
     }
     let meta = fs::metadata(&zip_path).map_err(|e| e.to_string())?;
     let modified = meta
@@ -90,9 +97,11 @@ pub fn ensure_runtime(paths: &Paths) -> Result<(), String> {
     }
     if !key_files.iter().all(|p| p.exists()) {
         let _ = fs::remove_dir_all(&runtime);
-        return Err(
-            "В components.zip отсутствуют обязательные файлы компонентов.".into(),
-        );
+        return Err(crate::i18n::tr(
+            "В components.zip отсутствуют обязательные файлы компонентов.",
+            "components.zip is missing required component files.",
+        )
+        .into());
     }
     fs::write(&marker_path, marker)
         .map_err(|e| format!("write runtime marker: {e}"))?;

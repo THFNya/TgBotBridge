@@ -1,4 +1,5 @@
 use crate::autostart;
+use crate::i18n::{is_en, tr};
 use crate::config::{
     is_hex_secret, parse_dc_ips, random_secret_hex, AppConfig, Paths,
 };
@@ -44,9 +45,9 @@ enum Tab {
 impl Tab {
     fn title(self) -> &'static str {
         match self {
-            Tab::Overview => "Обзор",
-            Tab::Settings => "Настройки",
-            Tab::Logs => "Журнал",
+            Tab::Overview => tr("Обзор", "Overview"),
+            Tab::Settings => tr("Настройки", "Settings"),
+            Tab::Logs => tr("Журнал", "Logs"),
         }
     }
     fn icon(self) -> &'static str {
@@ -78,8 +79,8 @@ impl SettingsTab {
         match self {
             SettingsTab::Tgws => "TG-WS-PROXY",
             SettingsTab::BotApi => "Bot API",
-            SettingsTab::Updates => "Обновления",
-            SettingsTab::General => "Общие",
+            SettingsTab::Updates => tr("Обновления", "Updates"),
+            SettingsTab::General => tr("Общие", "General"),
         }
     }
     fn icon(self) -> &'static str {
@@ -110,7 +111,7 @@ enum LogSource {
 impl LogSource {
     fn title(self) -> &'static str {
         match self {
-            LogSource::App => "Приложение",
+            LogSource::App => tr("Приложение", "Application"),
             LogSource::Tgws => "tg-ws-proxy",
             LogSource::BotApi => "Bot API",
         }
@@ -161,7 +162,12 @@ impl LogView {
         self.last_refresh = Instant::now();
         let Ok(mut file) = fs::File::open(&self.path) else {
             if force {
-                self.text = format!("Файл журнала ещё не создан:\n{}", self.path.display());
+                let path = self.path.display();
+                self.text = if is_en() {
+                    format!("Log file has not been created yet:\n{path}")
+                } else {
+                    format!("Файл журнала ещё не создан:\n{path}")
+                };
             }
             return;
         };
@@ -175,7 +181,11 @@ impl LogView {
         let _ = file.read_to_end(&mut buf);
         let text = String::from_utf8_lossy(&buf).to_string();
         self.text = if start > 0 {
-            format!("... (показан конец файла) ...\n{text}")
+            if is_en() {
+                format!("... (end of file shown) ...\n{text}")
+            } else {
+                format!("... (показан конец файла) ...\n{text}")
+            }
         } else {
             text
         };
@@ -308,18 +318,26 @@ impl GuiApp {
         let mut cfg = self.draft.clone();
         cfg.normalize();
         if let Err(err) = cfg.save(&self.paths) {
-            self.toast(format!("Не удалось сохранить настройки: {err}"), true);
+            self.toast(
+                if is_en() {
+                    format!("Failed to save settings: {err}")
+                } else {
+                    format!("Не удалось сохранить настройки: {err}")
+                },
+                true,
+            );
             return;
         }
+        crate::i18n::set_language(&cfg.general.language);
         if let Ok(mut guard) = self.shared.write() {
             *guard = cfg.clone();
         }
         self.draft = cfg;
         if apply {
             self.backend.send(BackendCommand::Apply);
-            self.toast("Настройки сохранены, службы перезапускаются", false);
+            self.toast(tr("Настройки сохранены, службы перезапускаются", "Settings saved, restarting services"), false);
         } else {
-            self.toast("Настройки сохранены", false);
+            self.toast(tr("Настройки сохранены", "Settings saved"), false);
         }
     }
 
@@ -344,7 +362,7 @@ impl GuiApp {
         if restart_required {
             if !self.force_close {
                 self.force_close = true;
-                self.toast("Обновление загружено, перезапуск...", false);
+                self.toast(tr("Обновление загружено, перезапуск...", "Update downloaded, restarting..."), false);
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             }
             ctx.request_repaint_after(Duration::from_millis(200));
@@ -391,9 +409,9 @@ impl GuiApp {
             });
             self.toast(
                 if app_update {
-                    "Автоматическое обновление TgBotBridge запущено"
+                    tr("Автоматическое обновление TgBotBridge запущено", "Automatic update of TgBotBridge started")
                 } else {
-                    "Автоматическое обновление tg-ws-proxy запущено"
+                    tr("Автоматическое обновление tg-ws-proxy запущено", "Automatic update of tg-ws-proxy started")
                 },
                 false,
             );
@@ -426,11 +444,11 @@ impl GuiApp {
                     });
                     ui.add_space(18.0);
                     let (label, color) = if state.running {
-                        ("● РАБОТАЕТ", GREEN)
+                        (tr("● РАБОТАЕТ", "● RUNNING"), GREEN)
                     } else if state.error.is_some() {
-                        ("● ОШИБКА", RED)
+                        (tr("● ОШИБКА", "● ERROR"), RED)
                     } else {
-                        ("● ОСТАНОВЛЕНО", MUTED)
+                        (tr("● ОСТАНОВЛЕНО", "● STOPPED"), MUTED)
                     };
                     egui::Frame::new()
                         .fill(color.gamma_multiply(0.16))
@@ -442,16 +460,16 @@ impl GuiApp {
 
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         if state.running {
-                            if big_button(ui, "■  Остановить", RED.gamma_multiply(0.85)) {
+                            if big_button(ui, tr("■  Остановить", "■  Stop"), RED.gamma_multiply(0.85)) {
                                 self.backend.send(BackendCommand::Stop);
                             }
-                        } else if big_button(ui, "▶  Запустить", GREEN.gamma_multiply(0.8)) {
+                        } else if big_button(ui, tr("▶  Запустить", "▶  Start"), GREEN.gamma_multiply(0.8)) {
                             self.persist(false);
                             self.backend.send(BackendCommand::Start);
                         }
                         if ui
                             .add(
-                                egui::Button::new(RichText::new("↻  Перезапустить").color(TEXT))
+                                egui::Button::new(RichText::new(tr("↻  Перезапустить", "↻  Restart")).color(TEXT))
                                     .fill(CARD2)
                                     .min_size(Vec2::new(140.0, 32.0)),
                             )
@@ -461,7 +479,7 @@ impl GuiApp {
                             self.backend.send(BackendCommand::Restart);
                         }
                         if self.update_available() {
-                            if big_button(ui, "⬆  Доступно обновление", AMBER) {
+                            if big_button(ui, tr("⬆  Доступно обновление", "⬆  Update available"), AMBER) {
                                 self.tab = Tab::Settings;
                                 self.settings_tab = SettingsTab::Updates;
                                 self.show_update_dialog = true;
@@ -504,9 +522,9 @@ impl GuiApp {
                     let state = self.state.snapshot();
                     ui.label(
                         RichText::new(if state.running {
-                            "Службы запущены"
+                            tr("Службы запущены", "Services are running")
                         } else {
-                            "Службы остановлены"
+                            tr("Службы остановлены", "Services are stopped")
                         })
                         .size(11.0)
                         .color(if state.running { GREEN } else { MUTED }),
@@ -577,12 +595,12 @@ impl GuiApp {
         let state = self.state.snapshot();
         let cfg = self.draft.clone();
 
-        ui.heading(RichText::new("Обзор").size(24.0).color(TEXT));
+        ui.heading(RichText::new(tr("Обзор", "Overview")).size(24.0).color(TEXT));
         ui.label(
             RichText::new(
-                "Локальный HTTP Bot API принимает запросы от Home Assistant и ботов, \
+                tr("Локальный HTTP Bot API принимает запросы от Home Assistant и ботов, \
                  Telethon выполняет их через MTProto, а tg-ws-proxy отправляет трафик \
-                 на серверы Telegram через WebSocket/Cloudflare.",
+                 на серверы Telegram через WebSocket/Cloudflare.", "Local HTTP Bot API receives requests from Home Assistant and bots, Telethon executes them over MTProto, and tg-ws-proxy sends traffic to Telegram servers via WebSocket/Cloudflare."),
             )
             .color(MUTED),
         );
@@ -603,12 +621,12 @@ impl GuiApp {
 
         ui.columns(2, |cols| {
             card(&mut cols[0], |ui| {
-                ui.label(RichText::new("Состояние").size(15.0).strong().color(TEXT));
+                ui.label(RichText::new(tr("Состояние", "Status")).size(15.0).strong().color(TEXT));
                 ui.add_space(8.0);
                 let (label, color) = if state.running {
-                    ("● Работает", GREEN)
+                    (tr("● Работает", "● Running"), GREEN)
                 } else {
-                    ("● Остановлено", MUTED)
+                    (tr("● Остановлено", "● Stopped"), MUTED)
                 };
                 ui.label(RichText::new(label).size(22.0).strong().color(color));
                 ui.add_space(6.0);
@@ -618,7 +636,11 @@ impl GuiApp {
                         .map(|d| d.as_secs())
                         .unwrap_or(0);
                     ui.label(
-                        RichText::new(format!("Время работы: {}", format_uptime(secs)))
+                        RichText::new(format!(
+                            "{}: {}",
+                            tr("Время работы", "Uptime"),
+                            format_uptime(secs)
+                        ))
                             .color(MUTED),
                     );
                 }
@@ -639,14 +661,14 @@ impl GuiApp {
                 ui.add_space(10.0);
                 ui.horizontal(|ui| {
                     if state.running {
-                        if ui.button("Остановить").clicked() {
+                        if ui.button(tr("Остановить", "Stop")).clicked() {
                             self.backend.send(BackendCommand::Stop);
                         }
-                        if ui.button("Перезапустить").clicked() {
+                        if ui.button(tr("Перезапустить", "Restart")).clicked() {
                             self.persist(false);
                             self.backend.send(BackendCommand::Restart);
                         }
-                    } else if ui.button("Запустить").clicked() {
+                    } else if ui.button(tr("Запустить", "Start")).clicked() {
                         self.persist(false);
                         self.backend.send(BackendCommand::Start);
                     }
@@ -655,7 +677,7 @@ impl GuiApp {
 
             card(&mut cols[1], |ui| {
                 ui.label(
-                    RichText::new("Bot API для Home Assistant")
+                    RichText::new(tr("Bot API для Home Assistant", "Bot API for Home Assistant"))
                         .size(15.0)
                         .strong()
                         .color(TEXT),
@@ -663,32 +685,32 @@ impl GuiApp {
                 ui.add_space(8.0);
                 if cfg.botbridge.enabled {
                     let endpoint = bot_endpoint(&cfg);
-                    ui.label(RichText::new("Конечная точка API:").color(MUTED));
+                    ui.label(RichText::new(tr("Конечная точка API:", "API endpoint:")).color(MUTED));
                     ui.horizontal(|ui| {
                         ui.label(RichText::new(&endpoint).monospace().color(TEXT));
-                        if ui.small_button("Копировать").clicked() {
+                        if ui.small_button(tr("Копировать", "Copy")).clicked() {
                             ui.ctx().copy_text(endpoint.clone());
                         }
                     });
                     ui.add_space(4.0);
                     ui.label(
                         RichText::new(if state.bot_ready {
-                            "Шлюз работает"
+                            tr("Шлюз работает", "Gateway is running")
                         } else {
-                            "Шлюз запускается / проверьте журнал"
+                            tr("Шлюз запускается / проверьте журнал", "Gateway is starting / check the log")
                         })
                         .color(if state.bot_ready { GREEN } else { AMBER }),
                     );
                     ui.label(
-                        RichText::new("«URL прокси» в Home Assistant оставьте пустым.")
+                        RichText::new(tr("«URL прокси» в Home Assistant оставьте пустым.", "Leave the \"Proxy URL\" field empty in Home Assistant."))
                             .size(10.0)
                             .color(MUTED),
                     );
                 } else {
                     ui.label(
                         RichText::new(
-                            "Шлюз выключен. Включите его на вкладке «Bot API» и \
-                             укажите API ID, API hash и токен бота.",
+                            tr("Шлюз выключен. Включите его на вкладке «Bot API» и \
+                             укажите API ID, API hash и токен бота.", "Gateway is disabled. Enable it on the \"Bot API\" tab and specify API ID, API hash, and a bot token."),
                         )
                         .color(MUTED),
                     );
@@ -698,13 +720,13 @@ impl GuiApp {
 
         ui.add_space(10.0);
         card(ui, |ui| {
-            ui.label(RichText::new("Что проксируется").size(15.0).strong().color(TEXT));
+            ui.label(RichText::new(tr("Что проксируется", "What is proxied")).size(15.0).strong().color(TEXT));
             ui.label(
                 RichText::new(
-                    "Только Bot API-запросы к Telegram. Они принимаются по HTTP, \
+                    tr("Только Bot API-запросы к Telegram. Они принимаются по HTTP, \
                      выполняются через Telethon и уходят в MTProto. Другой трафик \
                      (браузер, веб-версия Telegram, HTTPS-сайты) это приложение \
-                     не проксирует.",
+                     не проксирует.", "Only Bot API requests to Telegram. They are received over HTTP, executed via Telethon, and sent over MTProto. Other traffic (browser, Telegram Web, HTTPS websites) is not proxied by this application."),
                 )
                 .color(MUTED),
             );
@@ -713,9 +735,9 @@ impl GuiApp {
         ui.add_space(10.0);
         card(ui, |ui| {
             ui.horizontal(|ui| {
-                ui.label(RichText::new("Последние записи").size(15.0).strong().color(TEXT));
+                ui.label(RichText::new(tr("Последние записи", "Recent entries")).size(15.0).strong().color(TEXT));
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if ui.small_button("Открыть журнал").clicked() {
+                    if ui.small_button(tr("Открыть журнал", "Open log")).clicked() {
                         self.tab = Tab::Logs;
                     }
                 });
@@ -734,7 +756,7 @@ impl GuiApp {
 
     fn settings_page(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
-            ui.heading(RichText::new("Настройки").size(24.0).color(TEXT));
+            ui.heading(RichText::new(tr("Настройки", "Settings")).size(24.0).color(TEXT));
         });
         ui.add_space(4.0);
         ui.horizontal_wrapped(|ui| {
@@ -764,8 +786,8 @@ impl GuiApp {
         ui.heading(RichText::new("TG-WS-PROXY").size(24.0).color(TEXT));
         ui.label(
             RichText::new(
-                "Внутренний MTProto-выход. Принимает MTProto от Bot API-шлюза \
-                 (Telethon) и отправляет его на серверы Telegram через WebSocket / Cloudflare.",
+                tr("Внутренний MTProto-выход. Принимает MTProto от Bot API-шлюза \
+                 (Telethon) и отправляет его на серверы Telegram через WebSocket / Cloudflare.", "Internal MTProto egress. Accepts MTProto from the Bot API gateway (Telethon) and sends it to Telegram servers via WebSocket / Cloudflare."),
             )
             .color(MUTED),
         );
@@ -776,15 +798,15 @@ impl GuiApp {
             .spacing([18.0, 10.0])
             .min_col_width(180.0)
             .show(ui, |ui| {
-                ui.label(RichText::new("IP-адрес").color(MUTED));
+                ui.label(RichText::new(tr("IP-адрес", "IP address")).color(MUTED));
                 ui.add(TextEdit::singleline(&mut self.draft.tgws.host).desired_width(260.0));
                 ui.end_row();
 
-                ui.label(RichText::new("Порт").color(MUTED));
+                ui.label(RichText::new(tr("Порт", "Port")).color(MUTED));
                 ui.add(egui::DragValue::new(&mut self.draft.tgws.port).range(1..=65535));
                 ui.end_row();
 
-                ui.label(RichText::new("Ключ (secret)").color(MUTED));
+                ui.label(RichText::new(tr("Ключ (secret)", "Secret key")).color(MUTED));
                 ui.horizontal(|ui| {
                     let mut secret = self.draft.tgws.secret.clone();
                     let response = ui.add(
@@ -802,7 +824,7 @@ impl GuiApp {
                     {
                         self.secret_visible = !self.secret_visible;
                     }
-                    if ui.button("Сгенерировать").clicked() {
+                    if ui.button(tr("Сгенерировать", "Generate")).clicked() {
                         self.draft.tgws.secret = random_secret_hex();
                     }
                 });
@@ -822,7 +844,7 @@ impl GuiApp {
                         self.draft.tgws.dc_ips = dc;
                     }
                     ui.label(
-                        RichText::new("По одному правилу на строку, формат DC:IP")
+                        RichText::new(tr("По одному правилу на строку, формат DC:IP", "One rule per line, DC:IP format"))
                             .size(10.0)
                             .color(MUTED),
                     );
@@ -833,7 +855,7 @@ impl GuiApp {
         ui.add_space(12.0);
         card(ui, |ui| {
             ui.label(
-                RichText::new("Cloudflare / транспорт")
+                RichText::new(tr("Cloudflare / транспорт", "Cloudflare / transport"))
                     .size(14.0)
                     .strong()
                     .color(TEXT),
@@ -841,44 +863,44 @@ impl GuiApp {
             ui.add_space(4.0);
             ui.checkbox(
                 &mut self.draft.tgws.cfproxy,
-                "Включить Cloudflare-прокси (fallback)",
+                tr("Включить Cloudflare-прокси (fallback)", "Enable Cloudflare proxy (fallback)"),
             );
             ui.checkbox(
                 &mut self.draft.tgws.h2,
-                "HTTP/2 мультиплексирование для медиа",
+                tr("HTTP/2 мультиплексирование для медиа", "HTTP/2 multiplexing for media"),
             );
             ui.checkbox(
                 &mut self.draft.tgws.no_secure,
-                "Разрешить порт 80 (--no-secure)",
+                tr("Разрешить порт 80 (--no-secure)", "Allow port 80 (--no-secure)"),
             );
             ui.checkbox(
                 &mut self.draft.tgws.force_test_dc,
-                "Тестовые DC (--force-test-dc)",
+                tr("Тестовые DC (--force-test-dc)", "Test DCs (--force-test-dc)"),
             );
             ui.add_space(6.0);
             egui::Grid::new("tgws_cf")
                 .num_columns(2)
                 .spacing([16.0, 8.0])
                 .show(ui, |ui| {
-                    ui.label(RichText::new("Свои CF-домены").color(MUTED));
+                    ui.label(RichText::new(tr("Свои CF-домены", "Custom CF domains")).color(MUTED));
                     ui.add(
                         TextEdit::singleline(&mut self.draft.tgws.cfproxy_domains)
                             .desired_width(360.0)
-                            .hint_text("через запятую"),
+                            .hint_text(tr("через запятую", "comma-separated")),
                     );
                     ui.end_row();
-                    ui.label(RichText::new("CF Worker-домены").color(MUTED));
+                    ui.label(RichText::new(tr("CF Worker-домены", "CF Worker domains")).color(MUTED));
                     ui.add(
                         TextEdit::singleline(&mut self.draft.tgws.cfproxy_worker_domains)
                             .desired_width(360.0)
-                            .hint_text("через запятую"),
+                            .hint_text(tr("через запятую", "comma-separated")),
                     );
                     ui.end_row();
-                    ui.label(RichText::new("Fake TLS домен").color(MUTED));
+                    ui.label(RichText::new(tr("Fake TLS домен", "Fake TLS domain")).color(MUTED));
                     ui.add(
                         TextEdit::singleline(&mut self.draft.tgws.fake_tls_domain)
                             .desired_width(360.0)
-                            .hint_text("например, example.com"),
+                            .hint_text(tr("например, example.com", "e.g. example.com")),
                     );
                     ui.end_row();
                 });
@@ -887,7 +909,7 @@ impl GuiApp {
         ui.add_space(10.0);
         card(ui, |ui| {
             ui.label(
-                RichText::new("Производительность")
+                RichText::new(tr("Производительность", "Performance"))
                     .size(14.0)
                     .strong()
                     .color(TEXT),
@@ -896,13 +918,13 @@ impl GuiApp {
                 .num_columns(2)
                 .spacing([16.0, 8.0])
                 .show(ui, |ui| {
-                    ui.label(RichText::new("Буфер сокета, КБ").color(MUTED));
+                    ui.label(RichText::new(tr("Буфер сокета, КБ", "Socket buffer, KB")).color(MUTED));
                     ui.add(egui::DragValue::new(&mut self.draft.tgws.buf_kb).range(4..=4096));
                     ui.end_row();
-                    ui.label(RichText::new("Размер пула WS на DC").color(MUTED));
+                    ui.label(RichText::new(tr("Размер пула WS на DC", "WS pool size per DC")).color(MUTED));
                     ui.add(egui::DragValue::new(&mut self.draft.tgws.pool_size).range(0..=64));
                     ui.end_row();
-                    ui.label(RichText::new("Макс. размер журнала, МБ").color(MUTED));
+                    ui.label(RichText::new(tr("Макс. размер журнала, МБ", "Max log size, MB")).color(MUTED));
                     ui.add(
                         egui::DragValue::new(&mut self.draft.tgws.log_max_mb)
                             .range(1.0..=100.0)
@@ -912,20 +934,20 @@ impl GuiApp {
                 });
             ui.checkbox(
                 &mut self.draft.tgws.verbose,
-                "Подробный журнал tg-ws-proxy",
+                tr("Подробный журнал tg-ws-proxy", "Verbose tg-ws-proxy log"),
             );
         });
 
         ui.add_space(10.0);
         ui.horizontal(|ui| {
-            if ui.button("💾  Сохранить и перезапустить").clicked() {
+            if ui.button(tr("💾  Сохранить и перезапустить", "💾  Save and restart")).clicked() {
                 match parse_dc_ips(&self.draft.tgws.dc_ips) {
                     Ok(_) if is_hex_secret(&self.draft.tgws.secret) => self.persist(true),
-                    Ok(_) => self.toast("Secret должен содержать 32 hex-символа", true),
+                    Ok(_) => self.toast(tr("Secret должен содержать 32 hex-символа", "Secret must contain 32 hex characters"), true),
                     Err(e) => self.toast(e, true),
                 }
             }
-            if ui.button("Открыть каталог tg-ws-proxy").clicked() {
+            if ui.button(tr("Открыть каталог tg-ws-proxy", "Open tg-ws-proxy directory")).clicked() {
                 open_path(&self.paths.tgws_dir());
             }
         });
@@ -939,7 +961,7 @@ impl GuiApp {
                 if ui
                     .add(
                         egui::Button::new(
-                            RichText::new("❓  Справка: API ID и API hash").color(TEXT),
+                            RichText::new(tr("❓  Справка: API ID и API hash", "❓  Help: API ID and API hash")).color(TEXT),
                         )
                         .fill(CARD2)
                         .min_size(Vec2::new(250.0, 32.0)),
@@ -952,18 +974,18 @@ impl GuiApp {
         });
         ui.label(
             RichText::new(
-                "Локальный HTTP Bot API для Home Assistant, aiogram и python-telegram-bot. \
-                 Принимает запросы к api.telegram.org и выполняет их через MTProto.",
+                tr("Локальный HTTP Bot API для Home Assistant, aiogram и python-telegram-bot. \
+                 Принимает запросы к api.telegram.org и выполняет их через MTProto.", "Local HTTP Bot API for Home Assistant, aiogram, and python-telegram-bot. Accepts requests to api.telegram.org and executes them over MTProto."),
             )
             .color(MUTED),
         );
         ui.add_space(10.0);
 
         card(ui, |ui| {
-            ui.label(RichText::new("Шлюз").size(15.0).strong().color(TEXT));
+            ui.label(RichText::new(tr("Шлюз", "Gateway")).size(15.0).strong().color(TEXT));
             ui.checkbox(
                 &mut self.draft.botbridge.enabled,
-                "Включить локальный Bot API шлюз",
+                tr("Включить локальный Bot API шлюз", "Enable local Bot API gateway"),
             );
             ui.add_space(4.0);
             egui::Grid::new("botbridge_form")
@@ -971,14 +993,14 @@ impl GuiApp {
                 .spacing([16.0, 8.0])
                 .min_col_width(190.0)
                 .show(ui, |ui| {
-                    ui.label(RichText::new("Слушать адрес").color(MUTED));
+                    ui.label(RichText::new(tr("Слушать адрес", "Listen address")).color(MUTED));
                     ui.add(
                         TextEdit::singleline(&mut self.draft.botbridge.host)
                             .desired_width(220.0)
                             .hint_text("0.0.0.0"),
                     );
                     ui.end_row();
-                    ui.label(RichText::new("Порт").color(MUTED));
+                    ui.label(RichText::new(tr("Порт", "Port")).color(MUTED));
                     ui.add(
                         egui::DragValue::new(&mut self.draft.botbridge.port).range(1..=65535),
                     );
@@ -1011,22 +1033,22 @@ impl GuiApp {
                     ui.end_row();
                 });
             ui.add_space(6.0);
-            ui.label(RichText::new("Токены ботов").color(MUTED));
+            ui.label(RichText::new(tr("Токены ботов", "Bot tokens")).color(MUTED));
             let mut tokens = self.draft.botbridge.tokens.clone();
             let r = ui.add(
                 TextEdit::multiline(&mut tokens)
                     .desired_rows(4)
                     .desired_width(f32::INFINITY)
                     .font(egui::TextStyle::Monospace)
-                    .hint_text("123456789:AA... — по одному на строку"),
+                    .hint_text(tr("123456789:AA... — по одному на строку", "123456789:AA... — one per line")),
             );
             if r.changed() {
                 self.draft.botbridge.tokens = tokens;
             }
             ui.label(
                 RichText::new(
-                    "API ID и API hash выдаются на my.telegram.org → API development tools. \
-                     Без них Telethon не сможет подключиться к Telegram.",
+                    tr("API ID и API hash выдаются на my.telegram.org → API development tools. \
+                     Без них Telethon не сможет подключиться к Telegram.", "API ID and API hash are issued at my.telegram.org → API development tools. Without them Telethon cannot connect to Telegram."),
                 )
                 .size(10.0)
                 .color(MUTED),
@@ -1035,17 +1057,20 @@ impl GuiApp {
             ui.add_space(8.0);
             let endpoint = bot_endpoint(&self.draft);
             ui.horizontal_wrapped(|ui| {
-                ui.label(RichText::new("Endpoint для Home Assistant:").color(MUTED));
+                ui.label(RichText::new(tr("Endpoint для Home Assistant:", "Home Assistant endpoint:")).color(MUTED));
                 ui.label(RichText::new(&endpoint).monospace().color(TEXT));
-                if ui.small_button("Копировать").clicked() {
+                if ui.small_button(tr("Копировать", "Copy")).clicked() {
                     ui.ctx().copy_text(endpoint.clone());
                 }
             });
             if let Some(ip) = local_ip() {
                 ui.label(
                     RichText::new(format!(
-                        "Локально: http://127.0.0.1:{}   ·   В сети: http://{ip}:{}",
-                        self.draft.botbridge.port, self.draft.botbridge.port
+                        "{}: http://127.0.0.1:{}   ·   {}: http://{ip}:{}",
+                        tr("Локально", "Local"),
+                        self.draft.botbridge.port,
+                        tr("В сети", "Network"),
+                        self.draft.botbridge.port
                     ))
                     .size(10.0)
                     .color(MUTED),
@@ -1054,7 +1079,7 @@ impl GuiApp {
 
             ui.add_space(8.0);
             ui.horizontal(|ui| {
-                if ui.button("💾  Сохранить и перезапустить").clicked() {
+                if ui.button(tr("💾  Сохранить и перезапустить", "💾  Save and restart")).clicked() {
                     if self.draft.botbridge.enabled {
                         let ok_id = self
                             .draft
@@ -1069,11 +1094,11 @@ impl GuiApp {
                         )
                         .is_empty();
                         if !ok_id {
-                            self.toast("Укажите числовой API ID", true);
+                            self.toast(tr("Укажите числовой API ID", "Enter a numeric API ID"), true);
                         } else if !ok_hash {
-                            self.toast("Укажите API hash", true);
+                            self.toast(tr("Укажите API hash", "Enter API hash"), true);
                         } else if !ok_tokens {
-                            self.toast("Укажите хотя бы один токен бота", true);
+                            self.toast(tr("Укажите хотя бы один токен бота", "Enter at least one bot token"), true);
                         } else {
                             self.persist(true);
                         }
@@ -1081,10 +1106,10 @@ impl GuiApp {
                         self.persist(true);
                     }
                 }
-                if ui.button("Открыть каталог").clicked() {
+                if ui.button(tr("Открыть каталог", "Open directory")).clicked() {
                     open_path(&self.paths.botbridge_dir());
                 }
-                if ui.button("Открыть журнал").clicked() {
+                if ui.button(tr("Открыть журнал", "Open log")).clicked() {
                     open_path(&self.paths.botbridge_log());
                 }
             });
@@ -1092,17 +1117,20 @@ impl GuiApp {
             ui.add_space(6.0);
             let status = if self.draft.botbridge.enabled {
                 if state.bot_ready {
-                    "работает".to_string()
+                    tr("работает", "running").to_string()
                 } else if let Some(pid) = state.bot_pid {
-                    format!("запускается (PID {pid})")
+                    format!("{} (PID {pid})", tr("запускается", "starting"))
                 } else {
-                    "не запущен".to_string()
+                    tr("не запущен", "not running").to_string()
                 }
             } else {
-                "выключен".to_string()
+                tr("выключен", "disabled").to_string()
             };
             ui.label(
-                RichText::new(format!("Статус шлюза: {status}"))
+                RichText::new(format!(
+                    "{}: {status}",
+                    tr("Статус шлюза", "Gateway status")
+                ))
                     .color(if state.bot_ready { GREEN } else { MUTED }),
             );
         });
@@ -1110,26 +1138,26 @@ impl GuiApp {
         ui.add_space(10.0);
         card(ui, |ui| {
             ui.label(
-                RichText::new("Настройка Home Assistant")
+                RichText::new(tr("Настройка Home Assistant", "Home Assistant setup"))
                     .size(15.0)
                     .strong()
                     .color(TEXT),
             );
             ui.label(
                 RichText::new(
-                    "В интеграции Telegram Bot укажите:\n\
+                    tr("В интеграции Telegram Bot укажите:\n\
                      • «Конечная точка API» = http://<IP этого компьютера>:8096\n\
                      • «URL прокси» = пусто\n\n\
                      Если Home Assistant в виртуальной машине, используйте IP Windows-хоста \
-                     в локальной сети и разрешите входящий порт 8096 в брандмауэре.",
+                     в локальной сети и разрешите входящий порт 8096 в брандмауэре.", "In the Telegram Bot integration, set:\n• \"API endpoint\" = http://<this computer's IP>:8096\n• \"Proxy URL\" = empty\n\nIf Home Assistant runs in a virtual machine, use the Windows host's LAN IP and allow inbound port 8096 in Windows Firewall."),
                 )
                 .color(MUTED),
             );
             ui.add_space(6.0);
             ui.label(
                 RichText::new(
-                    "Поле «URL прокси» — это обычный HTTP-прокси для api.telegram.org, \
-                     оно здесь не используется. Шлюз сам является конечной точкой Bot API.",
+                    tr("Поле «URL прокси» — это обычный HTTP-прокси для api.telegram.org, \
+                     оно здесь не используется. Шлюз сам является конечной точкой Bot API.", "The \"Proxy URL\" field is a regular HTTP proxy for api.telegram.org, it is not used here. The gateway itself is the Bot API endpoint."),
                 )
                 .color(MUTED),
             );
@@ -1138,17 +1166,17 @@ impl GuiApp {
         ui.add_space(10.0);
         card(ui, |ui| {
             ui.label(
-                RichText::new("Ограничения")
+                RichText::new(tr("Ограничения", "Limitations"))
                     .size(15.0)
                     .strong()
                     .color(TEXT),
             );
             ui.label(
                 RichText::new(
-                    "Поддерживаются основные методы Bot API (getMe, getUpdates, sendMessage, \
+                    tr("Поддерживаются основные методы Bot API (getMe, getUpdates, sendMessage, \
                      sendPhoto, sendDocument, editMessageText, deleteMessage, answerCallbackQuery, \
                      setMyCommands, getFile и др.). Сложные методы могут требовать доработки.\n\
-                     Это сторонний компонент botproxybridge (MIT) на Telethon.",
+                     Это сторонний компонент botproxybridge (MIT) на Telethon.", "Core Bot API methods are supported (getMe, getUpdates, sendMessage, getChat, sendPhoto, sendDocument, editMessageText, deleteMessage, answerCallbackQuery, setMyCommands, getFile, etc.). Advanced methods may require additional work.\nThis is the third-party botproxybridge component (MIT) built on Telethon."),
                 )
                 .color(MUTED),
             );
@@ -1156,12 +1184,12 @@ impl GuiApp {
     }
 
     fn updates_tab(&mut self, ui: &mut egui::Ui) {
-        ui.heading(RichText::new("Обновления").size(24.0).color(TEXT));
+        ui.heading(RichText::new(tr("Обновления", "Updates")).size(24.0).color(TEXT));
         ui.label(
             RichText::new(
-                "Приложение следит за релизами TgBotBridge и tg-ws-proxy на GitHub. \
+                tr("Приложение следит за релизами TgBotBridge и tg-ws-proxy на GitHub. \
                  При включённом автообновлении новая версия скачивается, \
-                 устанавливается и приложение перезапускается.",
+                 устанавливается и приложение перезапускается.", "The application monitors TgBotBridge and tg-ws-proxy releases on GitHub. When auto-update is enabled, a new version is downloaded, installed, and the application restarts."),
             )
             .color(MUTED),
         );
@@ -1187,11 +1215,17 @@ impl GuiApp {
                     .color(TEXT),
             );
             ui.label(
-                RichText::new(format!("Установлено: {}", updates.app_current)).color(MUTED),
+                RichText::new(format!(
+                    "{}: {}",
+                    tr("Установлено", "Installed"),
+                    updates.app_current
+                ))
+                .color(MUTED),
             );
             ui.label(
                 RichText::new(format!(
-                    "Последний релиз: {}",
+                    "{}: {}",
+                    tr("Последний релиз", "Latest release"),
                     if updates.app_latest.is_empty() {
                         "—"
                     } else {
@@ -1203,19 +1237,19 @@ impl GuiApp {
             if updates.app_newer() {
                 if updates.has_app() {
                     ui.label(
-                        RichText::new("Доступно обновление")
+                        RichText::new(tr("Доступно обновление", "Update available"))
                             .color(AMBER)
                             .strong(),
                     );
                 } else {
                     ui.label(
-                        RichText::new("Доступно обновление, но в релизе нет ZIP-архива")
+                        RichText::new(tr("Доступно обновление, но в релизе нет ZIP-архива", "Update available, but the release has no ZIP archive"))
                             .color(AMBER)
                             .strong(),
                     );
                 }
             } else {
-                ui.label(RichText::new("Актуально").color(GREEN));
+                ui.label(RichText::new(tr("Актуально", "Up to date")).color(GREEN));
             }
         });
 
@@ -1228,11 +1262,17 @@ impl GuiApp {
                     .color(TEXT),
             );
             ui.label(
-                RichText::new(format!("Установлено: {}", updates.tgws_current)).color(MUTED),
+                RichText::new(format!(
+                    "{}: {}",
+                    tr("Установлено", "Installed"),
+                    updates.tgws_current
+                ))
+                .color(MUTED),
             );
             ui.label(
                 RichText::new(format!(
-                    "Последний релиз: {}",
+                    "{}: {}",
+                    tr("Последний релиз", "Latest release"),
                     if updates.tgws_latest.is_empty() {
                         "—"
                     } else {
@@ -1243,12 +1283,12 @@ impl GuiApp {
             );
             if updates.has_tgws() {
                 ui.label(
-                    RichText::new("Доступно обновление")
+                    RichText::new(tr("Доступно обновление", "Update available"))
                         .color(AMBER)
                         .strong(),
                 );
             } else {
-                ui.label(RichText::new("Актуально").color(GREEN));
+                ui.label(RichText::new(tr("Актуально", "Up to date")).color(GREEN));
             }
         });
 
@@ -1265,35 +1305,35 @@ impl GuiApp {
         card(ui, |ui| {
             ui.checkbox(
                 &mut self.draft.general.auto_update,
-                "Автоматически устанавливать обновления без подтверждения",
+                tr("Автоматически устанавливать обновления без подтверждения", "Automatically install updates without confirmation"),
             );
             ui.horizontal(|ui| {
-                ui.label(RichText::new("Проверять каждые").color(MUTED));
+                ui.label(RichText::new(tr("Проверять каждые", "Check every")).color(MUTED));
                 ui.add(
                     egui::DragValue::new(&mut self.draft.general.update_check_hours)
                         .range(1..=168),
                 );
-                ui.label(RichText::new("час(ов)").color(MUTED));
+                ui.label(RichText::new(tr("час(ов)", "hour(s)")).color(MUTED));
             });
             ui.add_space(8.0);
             ui.horizontal_wrapped(|ui| {
                 if ui
                     .add_enabled(
                         !self.checking_updates.load(Ordering::SeqCst),
-                        egui::Button::new("↻  Проверить сейчас"),
+                        egui::Button::new(tr("↻  Проверить сейчас", "↻  Check now")),
                     )
                     .clicked()
                 {
                     self.last_check_attempt = Instant::now();
                     self.spawn_update_check();
-                    self.toast("Проверка обновлений запущена", false);
+                    self.toast(tr("Проверка обновлений запущена", "Update check started"), false);
                 }
-                if ui.button("💾  Сохранить настройки").clicked() {
+                if ui.button(tr("💾  Сохранить настройки", "💾  Save settings")).clicked() {
                     self.persist(false);
                 }
                 let can_update = updates.any() && !busy;
                 if ui
-                    .add_enabled(can_update, egui::Button::new("⬆  Обновить сейчас"))
+                    .add_enabled(can_update, egui::Button::new(tr("⬆  Обновить сейчас", "⬆  Update now")))
                     .clicked()
                 {
                     let running = self.state.snapshot().running;
@@ -1302,14 +1342,14 @@ impl GuiApp {
                     });
                     self.show_update_dialog = false;
                 }
-                if ui.button("Релизы TgBotBridge").clicked() {
+                if ui.button(tr("Релизы TgBotBridge", "TgBotBridge releases")).clicked() {
                     open_url(if updates.app_release_url.is_empty() {
                         "https://github.com/THFNya/TgBotBridge/releases"
                     } else {
                         updates.app_release_url.as_str()
                     });
                 }
-                if ui.button("Релизы tg-ws-proxy").clicked() {
+                if ui.button(tr("Релизы tg-ws-proxy", "tg-ws-proxy releases")).clicked() {
                     open_url("https://github.com/Flowseal/tg-ws-proxy/releases");
                 }
             });
@@ -1336,8 +1376,10 @@ impl GuiApp {
                 ui.add_space(6.0);
                 ui.label(
                     RichText::new(format!(
-                        "Последняя проверка: {} назад",
-                        format_age(now_secs().saturating_sub(updates.checked_at))
+                        "{}: {} {}",
+                        tr("Последняя проверка", "Last check"),
+                        format_age(now_secs().saturating_sub(updates.checked_at)),
+                        tr("назад", "ago")
                     ))
                     .size(11.0)
                     .color(MUTED),
@@ -1348,18 +1390,18 @@ impl GuiApp {
         ui.add_space(10.0);
         card(ui, |ui| {
             ui.label(
-                RichText::new("Как работают обновления")
+                RichText::new(tr("Как работают обновления", "How updates work"))
                     .size(14.0)
                     .strong()
                     .color(TEXT),
             );
             ui.label(
                 RichText::new(
-                    "Для TgBotBridge скачивается ZIP-архив, прикреплённый к последнему \
+                    tr("Для TgBotBridge скачивается ZIP-архив, прикреплённый к последнему \
                      релизу на GitHub (TgBotBridge.exe, components.zip, Docs, licenses). \
                      Файлы заменяются с сохранением data/, после чего приложение \
                      перезапускается. Для tg-ws-proxy скачивается архив исходников тега \
-                     и обновляются каталоги proxy/ и utils/.",
+                     и обновляются каталоги proxy/ и utils/.", "For TgBotBridge, the ZIP archive attached to the latest GitHub release is downloaded (TgBotBridge.exe, components.zip, Docs, licenses). Files are replaced while preserving data/, then the application restarts. For tg-ws-proxy, the tag's source archive is downloaded and the proxy/ and utils/ directories are updated."),
                 )
                 .color(MUTED),
             );
@@ -1367,49 +1409,74 @@ impl GuiApp {
     }
 
     fn general_tab(&mut self, ui: &mut egui::Ui) {
-        ui.heading(RichText::new("Общие").size(24.0).color(TEXT));
+        ui.heading(RichText::new(tr("Общие", "General")).size(24.0).color(TEXT));
         ui.add_space(8.0);
 
         card(ui, |ui| {
             ui.label(
-                RichText::new("Запуск и поведение")
+                RichText::new(tr("Запуск и поведение", "Startup and behavior"))
                     .size(15.0)
                     .strong()
                     .color(TEXT),
             );
             ui.add_space(6.0);
+            let old_lang = self.draft.general.language.clone();
+            ui.horizontal(|ui| {
+                ui.label(
+                    RichText::new(tr("Язык интерфейса", "Interface language")).color(MUTED),
+                );
+                egui::ComboBox::from_id_salt("language")
+                    .selected_text(if old_lang == "en" { "English" } else { "Русский" })
+                    .show_ui(ui, |ui| {
+                        ui.selectable_value(
+                            &mut self.draft.general.language,
+                            "ru".to_string(),
+                            "Русский",
+                        );
+                        ui.selectable_value(
+                            &mut self.draft.general.language,
+                            "en".to_string(),
+                            "English",
+                        );
+                    });
+            });
+            if self.draft.general.language != old_lang {
+                crate::i18n::set_language(&self.draft.general.language);
+                ui.ctx().request_repaint();
+            }
+            ui.add_space(4.0);
             let old_autostart = self.draft.general.autostart;
             ui.checkbox(
                 &mut self.draft.general.autostart,
-                "Запускать при входе в Windows (задача с правами администратора, без UAC)",
+                tr("Запускать при входе в Windows (задача с правами администратора, без UAC)", "Run at Windows sign-in (scheduled task with admin rights, no UAC)"),
             );
             ui.checkbox(
                 &mut self.draft.general.start_in_tray,
-                "При запуске открывать только в трее (без окна)",
+                tr("При запуске открывать только в трее (без окна)", "Start minimized to tray (no window)"),
             );
             ui.checkbox(
                 &mut self.draft.general.close_to_tray,
-                "При закрытии крестиком оставлять в трее",
+                tr("При закрытии крестиком оставлять в трее", "Close button minimizes to tray"),
             );
             ui.label(
                 RichText::new(
-                    "Иконка в трее присутствует всегда. Двойной клик по ней \
-                     восстанавливает/сворачивает окно, правая кнопка открывает меню.",
+                    tr("Иконка в трее присутствует всегда. Двойной клик по ней \
+                     восстанавливает/сворачивает окно, правая кнопка открывает меню.", "The tray icon is always present. Double-click it to restore/hide the window; right-click opens the menu."),
                 )
                 .size(10.0)
                 .color(MUTED),
             );
             ui.checkbox(
                 &mut self.draft.general.auto_restart,
-                "Автоматически перезапускать упавшие компоненты",
+                tr("Автоматически перезапускать упавшие компоненты", "Automatically restart failed components"),
             );
             ui.checkbox(
                 &mut self.draft.general.confirm_exit,
-                "Спрашивать подтверждение при выходе (если не включено закрытие в трей)",
+                tr("Спрашивать подтверждение при выходе (если не включено закрытие в трей)", "Ask for confirmation on exit (if minimize-to-tray is disabled)"),
             );
             ui.checkbox(
                 &mut self.draft.general.verbose_log,
-                "Подробное журналирование (приложение и шлюз)",
+                tr("Подробное журналирование (приложение и шлюз)", "Verbose logging (application and gateway)"),
             );
             if self.draft.general.autostart != old_autostart {
                 let result = if self.draft.general.autostart {
@@ -1422,9 +1489,9 @@ impl GuiApp {
                     Ok(()) => {
                         self.toast(
                             if self.draft.general.autostart {
-                                "Автозапуск включён"
+                                tr("Автозапуск включён", "Autostart enabled")
                             } else {
-                                "Автозапуск выключен"
+                                tr("Автозапуск выключен", "Autostart disabled")
                             },
                             false,
                         );
@@ -1437,7 +1504,7 @@ impl GuiApp {
                 }
             }
             ui.add_space(8.0);
-            if ui.button("💾  Сохранить и применить").clicked() {
+            if ui.button(tr("💾  Сохранить и применить", "💾  Save and apply")).clicked() {
                 self.persist(true);
             }
         });
@@ -1445,29 +1512,33 @@ impl GuiApp {
         ui.add_space(10.0);
         card(ui, |ui| {
             ui.label(
-                RichText::new("Папки и журналы")
+                RichText::new(tr("Папки и журналы", "Folders and logs"))
                     .size(15.0)
                     .strong()
                     .color(TEXT),
             );
             ui.add_space(4.0);
             ui.horizontal_wrapped(|ui| {
-                if ui.button("Открыть папку программы").clicked() {
+                if ui.button(tr("Открыть папку программы", "Open program folder")).clicked() {
                     open_path(&self.paths.root);
                 }
-                if ui.button("Открыть данные").clicked() {
+                if ui.button(tr("Открыть данные", "Open data")).clicked() {
                     open_path(&self.paths.data());
                 }
-                if ui.button("Открыть журналы").clicked() {
+                if ui.button(tr("Открыть журналы", "Open logs")).clicked() {
                     open_path(&self.paths.logs());
                 }
-                if ui.button("Открыть конфиг").clicked() {
+                if ui.button(tr("Открыть конфиг", "Open config")).clicked() {
                     open_path(&self.paths.config_file());
                 }
             });
             ui.add_space(6.0);
             ui.label(
-                RichText::new(format!("Корень: {}", self.paths.root.display()))
+                RichText::new(format!(
+                    "{}: {}",
+                    tr("Корень", "Root"),
+                    self.paths.root.display()
+                ))
                     .size(11.0)
                     .color(MUTED),
             );
@@ -1476,17 +1547,17 @@ impl GuiApp {
         ui.add_space(10.0);
         card(ui, |ui| {
             ui.label(
-                RichText::new("UAC и права")
+                RichText::new(tr("UAC и права", "UAC and permissions"))
                     .size(15.0)
                     .strong()
                     .color(TEXT),
             );
             ui.label(
                 RichText::new(
-                    "Приложение запускается с правами администратора один раз — при старте. \
+                    tr("Приложение запускается с правами администратора один раз — при старте. \
                      Это нужно для запуска компонентов и создания задачи автозапуска. \
                      При включённом автозапуске задача планировщика запускает программу \
-                     с повышенными правами без повторного запроса UAC.",
+                     с повышенными правами без повторного запроса UAC.", "The application starts with administrator rights once, at launch. This is required to start components and create the autostart task. With autostart enabled, the Task Scheduler launches the program with elevated rights without another UAC prompt."),
                 )
                 .color(MUTED),
             );
@@ -1495,31 +1566,42 @@ impl GuiApp {
         ui.add_space(10.0);
         card(ui, |ui| {
             ui.label(
-                RichText::new("О программе")
+                RichText::new(tr("О программе", "About"))
                     .size(15.0)
                     .strong()
                     .color(TEXT),
             );
             ui.label(
-                RichText::new(format!(
-                    "TgBotBridge {}\n\
-                     Назначение: HTTP Bot API → MTProto через Telethon и tg-ws-proxy.\n\
-                     Компоненты: Flowseal/tg-ws-proxy (MIT), botproxybridge (MIT), \
-                     Python 3.12 embeddable.\n\
-                     GUI и менеджер процессов: Rust + egui, без внешнего runtime.",
-                    env!("CARGO_PKG_VERSION")
-                ))
+                RichText::new(if is_en() {
+                    format!(
+                        "TgBotBridge {}\n\
+                         Purpose: HTTP Bot API → MTProto via Telethon and tg-ws-proxy.\n\
+                         Components: Flowseal/tg-ws-proxy (MIT), botproxybridge (MIT), \
+                         Python 3.12 embeddable.\n\
+                         GUI and process manager: Rust + egui, no external runtime.",
+                        env!("CARGO_PKG_VERSION")
+                    )
+                } else {
+                    format!(
+                        "TgBotBridge {}\n\
+                         Назначение: HTTP Bot API → MTProto через Telethon и tg-ws-proxy.\n\
+                         Компоненты: Flowseal/tg-ws-proxy (MIT), botproxybridge (MIT), \
+                         Python 3.12 embeddable.\n\
+                         GUI и менеджер процессов: Rust + egui, без внешнего runtime.",
+                        env!("CARGO_PKG_VERSION")
+                    )
+                })
                 .color(MUTED),
             );
             ui.add_space(4.0);
-            if ui.button("Открыть документацию").clicked() {
+            if ui.button(tr("Открыть документацию", "Open documentation")).clicked() {
                 open_path(self.paths.root.join("Docs"));
             }
         });
     }
 
     fn logs_tab(&mut self, ui: &mut egui::Ui) {
-        ui.heading(RichText::new("Журнал").size(24.0).color(TEXT));
+        ui.heading(RichText::new(tr("Журнал", "Logs")).size(24.0).color(TEXT));
         ui.horizontal(|ui| {
             egui::ComboBox::from_id_salt("log_source")
                 .selected_text(self.log.source.title())
@@ -1533,20 +1615,24 @@ impl GuiApp {
                         }
                     }
                 });
-            if ui.button("Обновить").clicked() {
+            if ui.button(tr("Обновить", "Refresh")).clicked() {
                 self.log.refresh(true);
             }
-            ui.checkbox(&mut self.log.auto, "Автообновление");
-            if ui.button("Копировать всё").clicked() {
+            ui.checkbox(&mut self.log.auto, tr("Автообновление", "Auto-refresh"));
+            if ui.button(tr("Копировать всё", "Copy all")).clicked() {
                 ui.ctx().copy_text(self.log.text.clone());
             }
-            if ui.button("Открыть файл").clicked() {
+            if ui.button(tr("Открыть файл", "Open file")).clicked() {
                 open_path(&self.log.path);
             }
         });
         ui.add_space(6.0);
         ui.label(
-            RichText::new(format!("Файл: {}", self.log.path.display()))
+            RichText::new(format!(
+                "{}: {}",
+                tr("Файл", "File"),
+                self.log.path.display()
+            ))
                 .size(11.0)
                 .color(MUTED),
         );
@@ -1575,7 +1661,7 @@ impl GuiApp {
         if self.show_api_help {
             let mut open = self.show_api_help;
             let mut close_requested = false;
-            egui::Window::new("Справка: API ID и API hash")
+            egui::Window::new(tr("Справка: API ID и API hash", "Help: API ID and API hash"))
                 .open(&mut open)
                 .collapsible(false)
                 .resizable(true)
@@ -1585,49 +1671,49 @@ impl GuiApp {
                 .show(ctx, |ui| {
                     ScrollArea::vertical().max_height(540.0).show(ui, |ui| {
                         ui.label(
-                            RichText::new("Что это такое?")
+                            RichText::new(tr("Что это такое?", "What is it?"))
                                 .size(16.0)
                                 .strong()
                                 .color(TEXT),
                         );
                         ui.label(
                             RichText::new(
-                                "API ID и API hash — это идентификатор и секретный ключ \
+                                tr("API ID и API hash — это идентификатор и секретный ключ \
                                  приложения Telegram API, зарегистрированного на вашем аккаунте. \
                                  Они говорят серверам Telegram, какое приложение подключается.\n\n\
                                  Это НЕ токен бота. Токен бота выдаёт @BotFather и он \
                                  авторизует конкретного бота. API ID/hash — это «паспорт» \
                                  приложения, через которое Telethon подключается к Telegram. \
-                                 Один API ID/hash может использоваться для нескольких ботов.",
+                                 Один API ID/hash может использоваться для нескольких ботов.", "API ID and API hash are the identifier and secret key of the Telegram API application registered to your account. They tell Telegram servers which application is connecting.\n\nThis is NOT a bot token. A bot token is issued by @BotFather and authorizes a specific bot. API ID/hash is the \"passport\" of the application through which Telethon connects to Telegram. One API ID/hash can be used for multiple bots."),
                             )
                             .color(MUTED),
                         );
                         ui.add_space(8.0);
                         ui.label(
-                            RichText::new("Зачем они нужны")
+                            RichText::new(tr("Зачем они нужны", "Why are they needed?"))
                                 .size(16.0)
                                 .strong()
                                 .color(TEXT),
                         );
                         ui.label(
                             RichText::new(
-                                "Telegram не разрешает подключаться к MTProto без \
+                                tr("Telegram не разрешает подключаться к MTProto без \
                                  зарегистрированного приложения. Без API ID/hash Telethon \
                                  не сможет установить соединение, и Bot API-шлюз не заработает. \
-                                 Поэтому их нужно получить один раз и вписать на вкладке Bot API.",
+                                 Поэтому их нужно получить один раз и вписать на вкладке Bot API.", "Telegram does not allow MTProto connections without a registered application. Without API ID/hash Telethon cannot establish a connection, and the Bot API gateway will not work. So you need to obtain them once and enter them on the Bot API tab."),
                             )
                             .color(MUTED),
                         );
                         ui.add_space(8.0);
                         ui.label(
-                            RichText::new("Как получить")
+                            RichText::new(tr("Как получить", "How to get them"))
                                 .size(16.0)
                                 .strong()
                                 .color(TEXT),
                         );
                         ui.label(
                             RichText::new(
-                                "1. Откройте https://my.telegram.org и войдите под своим \
+                                tr("1. Откройте https://my.telegram.org и войдите под своим \
                                  аккаунтом Telegram (номер телефона + код подтверждения).\n\
                                  2. На главной странице выберите «API development tools».\n\
                                  3. Откроется форма «Create new application»:\n\
@@ -1642,20 +1728,20 @@ impl GuiApp {
                                  5. На странице приложения найдите «App api_id» (число) \
                                     и «App api_hash» (32 hex-символа). Скопируйте оба значения.\n\
                                  6. Вставьте их в поля API ID и API hash на вкладке Bot API \
-                                    и нажмите «Сохранить и перезапустить».",
+                                    и нажмите «Сохранить и перезапустить».", "1. Open https://my.telegram.org and sign in with your Telegram account (phone number + confirmation code).\n2. On the main page, select \"API development tools\".\n3. The \"Create new application\" form opens:\n   • App title — any name, at least 5 characters (for example, \"My Home Assistant\");\n   • Short name — 5–32 Latin letters/digits (for example, \"homeassistant\");\n   • URL — can be left empty;\n   • Platform — choose \"Other\" or \"Bot / Server\";\n   • Description — can be left empty.\n4. Click \"Create application\".\n5. On the application page, find \"App api_id\" (number) and \"App api_hash\" (32 hex characters). Copy both values.\n6. Paste them into the API ID and API hash fields on the Bot API tab and click \"Save and restart\"."),
                             )
                             .color(MUTED),
                         );
                         ui.add_space(8.0);
                         ui.label(
-                            RichText::new("Важно")
+                            RichText::new(tr("Важно", "Important"))
                                 .size(16.0)
                                 .strong()
                                 .color(TEXT),
                         );
                         ui.label(
                             RichText::new(
-                                "• API hash — секрет. Не публикуйте его и не передавайте третьим лицам.\n\
+                                tr("• API hash — секрет. Не публикуйте его и не передавайте третьим лицам.\n\
                                  • Если приложение уже создано, повторно создавать его не нужно: \
                                    значения уже есть на странице my.telegram.org.\n\
                                  • Токен бота берётся отдельно: @BotFather → /newbot → токен вида \
@@ -1663,7 +1749,7 @@ impl GuiApp {
                                  • Если Telegram пишет «api_id/api_hash combination is invalid», \
                                    проверьте, что скопированы оба значения без пробелов.\n\
                                  • После изменения API ID/hash/токенов сохраните настройки — \
-                                   шлюз перезапустится.",
+                                   шлюз перезапустится.", "• API hash is a secret. Do not publish it or share it with third parties.\n• If the application already exists, you do not need to create it again: the values are already on the my.telegram.org page.\n• The bot token is obtained separately: @BotFather → /newbot → a token like 123456789:AA...\n• If Telegram says \"api_id/api_hash combination is invalid\", check that both values were copied without spaces.\n• After changing API ID/hash/tokens, save the settings — the gateway will restart."),
                             )
                             .color(MUTED),
                         );
@@ -1672,7 +1758,7 @@ impl GuiApp {
                             if ui
                                 .add(
                                     egui::Button::new(
-                                        RichText::new("Открыть my.telegram.org").color(TEXT),
+                                        RichText::new(tr("Открыть my.telegram.org", "Open my.telegram.org")).color(TEXT),
                                     )
                                     .fill(ACCENT.gamma_multiply(0.8)),
                                 )
@@ -1680,7 +1766,7 @@ impl GuiApp {
                             {
                                 open_url("https://my.telegram.org");
                             }
-                            if ui.button("Закрыть").clicked() {
+                            if ui.button(tr("Закрыть", "Close")).clicked() {
                                 close_requested = true;
                             }
                         });
@@ -1696,7 +1782,7 @@ impl GuiApp {
                 .map(|u| u.clone())
                 .unwrap_or_default();
             let mut open = self.show_update_dialog;
-            egui::Window::new("Доступно обновление")
+            egui::Window::new(tr("Доступно обновление", "Update available"))
                 .open(&mut open)
                 .collapsible(false)
                 .resizable(false)
@@ -1714,9 +1800,9 @@ impl GuiApp {
                         ui.add_space(6.0);
                         ui.label(
                             RichText::new(
-                                "Службы будут остановлены, файлы приложения заменены, \
+                                tr("Службы будут остановлены, файлы приложения заменены, \
                                  после чего TgBotBridge автоматически перезапустится. \
-                                 Настройки в data/ сохранятся.",
+                                 Настройки в data/ сохранятся.", "Services will be stopped, application files replaced, and then TgBotBridge will restart automatically. Settings in data/ will be preserved."),
                             )
                             .color(MUTED),
                         );
@@ -1731,15 +1817,15 @@ impl GuiApp {
                         ui.add_space(6.0);
                         ui.label(
                             RichText::new(
-                                "Компонент будет остановлен, заменён и запущен снова. \
-                                 Настройки сохранятся.",
+                                tr("Компонент будет остановлен, заменён и запущен снова. \
+                                 Настройки сохранятся.", "The component will be stopped, replaced, and started again. Settings will be preserved."),
                             )
                             .color(MUTED),
                         );
                     }
                     ui.add_space(10.0);
                     ui.horizontal(|ui| {
-                        if ui.button("Обновить сейчас").clicked() {
+                        if ui.button(tr("Обновить сейчас", "Update now")).clicked() {
                             let running = self.state.snapshot().running;
                             self.backend.send(BackendCommand::Update {
                                 start_after: running,
@@ -1748,7 +1834,7 @@ impl GuiApp {
                             self.tab = Tab::Settings;
                             self.settings_tab = SettingsTab::Updates;
                         }
-                        if ui.button("Позже").clicked() {
+                        if ui.button(tr("Позже", "Later")).clicked() {
                             self.show_update_dialog = false;
                         }
                     });
@@ -1759,25 +1845,25 @@ impl GuiApp {
         }
 
         if self.show_close_dialog {
-            egui::Window::new("Выход")
+            egui::Window::new(tr("Выход", "Exit"))
                 .collapsible(false)
                 .resizable(false)
                 .anchor(Align2::CENTER_CENTER, [0.0, 0.0])
                 .show(ctx, |ui| {
                     ui.label(
                         RichText::new(
-                            "Остановить шлюз и закрыть программу?\n\
-                             Активные Bot API-запросы будут прерваны.",
+                            tr("Остановить шлюз и закрыть программу?\n\
+                             Активные Bot API-запросы будут прерваны.", "Stop the gateway and close the application?\nActive Bot API requests will be interrupted."),
                         )
                         .color(TEXT),
                     );
                     ui.add_space(8.0);
                     ui.horizontal(|ui| {
-                        if ui.button("Выйти").clicked() {
+                        if ui.button(tr("Выйти", "Exit")).clicked() {
                             self.force_close = true;
                             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                         }
-                        if ui.button("Отмена").clicked() {
+                        if ui.button(tr("Отмена", "Cancel")).clicked() {
                             self.show_close_dialog = false;
                         }
                     });
@@ -1830,7 +1916,7 @@ impl GuiApp {
                     self.settings_tab = SettingsTab::BotApi;
                 }
                 TrayEvent::StopServices => {
-                    self.toast("Службы остановлены из трея", false);
+                    self.toast(tr("Службы остановлены из трея", "Services stopped from tray"), false);
                 }
                 TrayEvent::Exit => {
                     self.force_close = true;
@@ -2148,7 +2234,15 @@ fn format_uptime(secs: u64) -> String {
     let h = secs / 3600;
     let m = (secs % 3600) / 60;
     let s = secs % 60;
-    if h > 0 {
+    if is_en() {
+        if h > 0 {
+            format!("{h} h {m} min")
+        } else if m > 0 {
+            format!("{m} min {s} s")
+        } else {
+            format!("{s} s")
+        }
+    } else if h > 0 {
         format!("{h} ч {m} мин")
     } else if m > 0 {
         format!("{m} мин {s} с")
@@ -2158,7 +2252,17 @@ fn format_uptime(secs: u64) -> String {
 }
 
 fn format_age(secs: u64) -> String {
-    if secs < 60 {
+    if is_en() {
+        if secs < 60 {
+            format!("{secs} s")
+        } else if secs < 3600 {
+            format!("{} min", secs / 60)
+        } else if secs < 86400 {
+            format!("{} h", secs / 3600)
+        } else {
+            format!("{} d", secs / 86400)
+        }
+    } else if secs < 60 {
         format!("{secs} с")
     } else if secs < 3600 {
         format!("{} мин", secs / 60)

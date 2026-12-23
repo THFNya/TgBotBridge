@@ -240,7 +240,7 @@ fn manager_loop(
                     s.bot_pid = None;
                     s.tgws_ready = false;
                     s.bot_ready = false;
-                    s.last_action = "Обновление...".into();
+                    s.last_action = crate::i18n::tr("Обновление...", "Updating...").into();
                 });
                 let mut cfg = config.read().map(|c| c.clone()).unwrap_or_default();
                 match apply_updates(&paths, &mut cfg, &update_status) {
@@ -249,7 +249,7 @@ fn manager_loop(
                             *guard = cfg;
                         }
                         state.with(|s| {
-                            s.last_action = "Обновлено".into();
+                            s.last_action = crate::i18n::tr("Обновлено", "Updated").into();
                             s.error = None;
                         });
                         if start_after {
@@ -264,7 +264,7 @@ fn manager_loop(
                             *guard = cfg;
                         }
                         state.with(|s| {
-                            s.last_action = "Перезапуск для обновления".into();
+                            s.last_action = crate::i18n::tr("Перезапуск для обновления", "Restarting for update").into();
                             s.error = None;
                         });
                         // Application will close itself after seeing restart_required;
@@ -275,11 +275,11 @@ fn manager_loop(
                         if let Ok(mut st) = update_status.lock() {
                             st.busy = false;
                             st.error = Some(err.clone());
-                            st.detail = "Ошибка обновления".into();
+                            st.detail = crate::i18n::tr("Ошибка обновления", "Update failed").into();
                         }
                         state.with(|s| {
                             s.error = Some(err);
-                            s.last_action = "Ошибка обновления".into();
+                            s.last_action = crate::i18n::tr("Ошибка обновления", "Update failed").into();
                         });
                         if start_after {
                             desired_running = true;
@@ -294,7 +294,7 @@ fn manager_loop(
                     s.running = false;
                     s.tgws_pid = None;
                     s.bot_pid = None;
-                    s.last_action = "Остановлено".into();
+                    s.last_action = crate::i18n::tr("Остановлено", "Stopped").into();
                 });
                 return;
             }
@@ -313,7 +313,7 @@ fn manager_loop(
                 s.bot_pid = None;
                 s.tgws_ready = false;
                 s.bot_ready = false;
-                s.last_action = "Останавливаю...".into();
+                s.last_action = crate::i18n::tr("Останавливаю...", "Stopping...").into();
             });
             crate::log_line("Services stopped");
         }
@@ -331,7 +331,7 @@ fn manager_loop(
                     state.with(|s| {
                         s.running = false;
                         s.error = Some(err);
-                        s.last_action = "Ошибка запуска".into();
+                        s.last_action = crate::i18n::tr("Ошибка запуска", "Start failed").into();
                     });
                     desired_running = false;
                 }
@@ -342,7 +342,7 @@ fn manager_loop(
             let mut exited: Option<String> = None;
             if let Some(child) = managed.tgws.as_mut() {
                 match child.try_wait() {
-                    Ok(Some(status)) => exited = Some(format!("tg-ws-proxy завершился: {status}")),
+                    Ok(Some(status)) => exited = Some(if crate::i18n::is_en() { format!("tg-ws-proxy exited: {status}") } else { format!("tg-ws-proxy завершился: {status}") }),
                     Ok(None) => {}
                     Err(err) => exited = Some(format!("tg-ws-proxy wait error: {err}")),
                 }
@@ -354,7 +354,7 @@ fn manager_loop(
                     s.tgws_pid = None;
                     s.tgws_ready = false;
                     s.error = Some(msg.clone());
-                    s.last_action = "tg-ws-proxy остановлен".into();
+                    s.last_action = crate::i18n::tr("tg-ws-proxy остановлен", "tg-ws-proxy stopped").into();
                 });
                 let auto = config
                     .read()
@@ -372,7 +372,7 @@ fn manager_loop(
             let mut exited: Option<String> = None;
             if let Some(child) = managed.botbridge.as_mut() {
                 match child.try_wait() {
-                    Ok(Some(status)) => exited = Some(format!("Bot API bridge завершился: {status}")),
+                    Ok(Some(status)) => exited = Some(if crate::i18n::is_en() { format!("Bot API bridge exited: {status}") } else { format!("Bot API bridge завершился: {status}") }),
                     Ok(None) => {}
                     Err(err) => exited = Some(format!("Bot API bridge wait error: {err}")),
                 }
@@ -383,7 +383,7 @@ fn manager_loop(
                 state.with(|s| {
                     s.bot_pid = None;
                     s.bot_ready = false;
-                    s.last_action = "Bot API bridge остановлен".into();
+                    s.last_action = crate::i18n::tr("Bot API bridge остановлен", "Bot API bridge stopped").into();
                 });
                 let auto = config
                     .read()
@@ -422,7 +422,7 @@ fn manager_loop(
                     desired_running = false;
                     state.with(|s| {
                         s.running = false;
-                        s.last_action = "Слишком много сбоев".into();
+                        s.last_action = crate::i18n::tr("Слишком много сбоев", "Too many failures").into();
                     });
                 }
             }
@@ -442,7 +442,8 @@ fn start_services(
     paths.ensure().map_err(|e| format!("create dirs: {e}"))?;
     if !paths.python_exe().exists() {
         return Err(format!(
-            "Не найден встроенный Python: {}",
+            "{}: {}",
+            crate::i18n::tr("Не найден встроенный Python", "Embedded Python not found"),
             paths.python_exe().display()
         ));
     }
@@ -452,10 +453,18 @@ fn start_services(
         .join("tg_ws_proxy.py")
         .exists()
     {
-        return Err("Не найден tg-ws-proxy (components/tgws/app/proxy)".into());
+        return Err(crate::i18n::tr(
+            "Не найден tg-ws-proxy (components/tgws/app/proxy)",
+            "tg-ws-proxy not found (components/tgws/app/proxy)",
+        )
+        .into());
     }
     if !is_hex_secret(&cfg.tgws.secret) {
-        return Err("Secret tg-ws-proxy должен быть 32 hex-символа".into());
+        return Err(crate::i18n::tr(
+            "Secret tg-ws-proxy должен быть 32 hex-символа",
+            "tg-ws-proxy secret must contain 32 hex characters",
+        )
+        .into());
     }
     let dc_ips = parse_dc_ips(&cfg.tgws.dc_ips)?;
 
@@ -559,7 +568,7 @@ fn start_services(
         s.started_at = Some(SystemTime::now());
         s.restart_count = 0;
         s.warnings = warnings;
-        s.last_action = "Запущено".into();
+        s.last_action = crate::i18n::tr("Запущено", "Running").into();
     });
     Ok(())
 }
@@ -572,21 +581,34 @@ fn spawn_botbridge(
 ) -> Result<u32, String> {
     if !paths.botbridge_app().join("main.py").exists() {
         return Err(format!(
-            "не найден компонент botbridge ({})",
+            "{} ({})",
+            crate::i18n::tr("не найден компонент botbridge", "botbridge component not found"),
             paths.botbridge_app().display()
         ));
     }
     let api_id = cfg.botbridge.api_id.trim();
     let api_hash = cfg.botbridge.api_hash.trim();
     if api_id.is_empty() || api_id.parse::<u64>().is_err() {
-        return Err("укажите числовой API ID (my.telegram.org)".into());
+        return Err(crate::i18n::tr(
+            "укажите числовой API ID (my.telegram.org)",
+            "enter a numeric API ID (my.telegram.org)",
+        )
+        .into());
     }
     if api_hash.len() < 16 {
-        return Err("укажите API hash (my.telegram.org)".into());
+        return Err(crate::i18n::tr(
+            "укажите API hash (my.telegram.org)",
+            "enter API hash (my.telegram.org)",
+        )
+        .into());
     }
     let tokens = parse_tokens(&cfg.botbridge.tokens);
     if tokens.is_empty() {
-        return Err("укажите хотя бы один токен бота".into());
+        return Err(crate::i18n::tr(
+            "укажите хотя бы один токен бота",
+            "enter at least one bot token",
+        )
+        .into());
     }
     let tgws_host = if cfg.tgws.host == "0.0.0.0" || cfg.tgws.host.is_empty() {
         "127.0.0.1".to_string()

@@ -2,6 +2,7 @@
 
 mod autostart;
 mod config;
+mod i18n;
 mod process;
 mod runtime;
 mod tray;
@@ -64,23 +65,29 @@ fn main() {
         log_line(&format!("PANIC: {info}"));
     }));
 
+    let cfg = AppConfig::load(&paths);
+    i18n::set_language(&cfg.general.language);
+
     if let Err(err) = runtime::ensure_runtime(&paths) {
         log_line(&format!("Runtime error: {err}"));
-        winutil::message_box("TgBotBridge — ошибка", &err, true);
+        winutil::message_box(i18n::tr("TgBotBridge — ошибка", "TgBotBridge — error"), &err, true);
         return;
     }
 
     if !winutil::acquire_single_instance() {
         winutil::message_box(
             "TgBotBridge",
-            "Программа уже запущена.\n\nНайдите окно TgBotBridge на панели задач\n\
-             или завершите работающий экземпляр.",
+            i18n::tr(
+                "Программа уже запущена.\n\nНайдите окно TgBotBridge на панели задач\n\
+                 или завершите работающий экземпляр.",
+                "The application is already running.\n\nFind the TgBotBridge window on the taskbar\n\
+                 or terminate the running instance.",
+            ),
             false,
         );
         return;
     }
 
-    let cfg = AppConfig::load(&paths);
     if !paths.config_file().exists() {
         let _ = cfg.save(&paths);
     }
@@ -123,6 +130,10 @@ fn main() {
     );
     if let Err(err) = result {
         log_line(&format!("GUI error: {err}"));
-        winutil::message_box("TgBotBridge — ошибка", &format!("GUI error: {err}"), true);
+        winutil::message_box(
+            i18n::tr("TgBotBridge — ошибка", "TgBotBridge — error"),
+            &format!("GUI error: {err}"),
+            true,
+        );
     }
 }

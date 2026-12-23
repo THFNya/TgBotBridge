@@ -1,3 +1,4 @@
+use crate::i18n::{is_en, Lang};
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io::Write;
@@ -85,6 +86,7 @@ impl Paths {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct GeneralConfig {
+    pub language: String,
     pub autostart: bool,
     pub auto_update: bool,
     pub update_check_hours: u64,
@@ -98,6 +100,7 @@ pub struct GeneralConfig {
 impl Default for GeneralConfig {
     fn default() -> Self {
         Self {
+            language: "ru".into(),
             autostart: false,
             auto_update: true,
             update_check_hours: 6,
@@ -244,6 +247,7 @@ impl AppConfig {
         {
             self.tgws.secret = random_secret_hex();
         }
+        self.general.language = Lang::from_code(&self.general.language).code().into();
         if self.general.update_check_hours == 0 {
             self.general.update_check_hours = 6;
         }
@@ -293,24 +297,42 @@ pub fn parse_dc_ips(text: &str) -> Result<Vec<String>, String> {
         if line.is_empty() {
             continue;
         }
-        let (dc, ip) = line
-            .split_once(':')
-            .ok_or_else(|| format!("Ожидается формат DC:IP, получено: {line}"))?;
-        let dc_num: i32 = dc
-            .trim()
-            .parse()
-            .map_err(|_| format!("Некорректный номер DC: {dc}"))?;
+        let (dc, ip) = line.split_once(':').ok_or_else(|| {
+            if is_en() {
+                format!("Expected DC:IP format, got: {line}")
+            } else {
+                format!("Ожидается формат DC:IP, получено: {line}")
+            }
+        })?;
+        let dc_num: i32 = dc.trim().parse().map_err(|_| {
+            if is_en() {
+                format!("Invalid DC number: {dc}")
+            } else {
+                format!("Некорректный номер DC: {dc}")
+            }
+        })?;
         if !(1..=10005).contains(&dc_num) {
-            return Err(format!("Номер DC вне диапазона: {dc_num}"));
+            return Err(if is_en() {
+                format!("DC number out of range: {dc_num}")
+            } else {
+                format!("Номер DC вне диапазона: {dc_num}")
+            });
         }
-        let addr: IpAddr = ip
-            .trim()
-            .parse()
-            .map_err(|_| format!("Некорректный IP: {ip}"))?;
+        let addr: IpAddr = ip.trim().parse().map_err(|_| {
+            if is_en() {
+                format!("Invalid IP: {ip}")
+            } else {
+                format!("Некорректный IP: {ip}")
+            }
+        })?;
         out.push(format!("{dc_num}:{}", addr));
     }
     if out.is_empty() {
-        return Err("Добавьте хотя бы один DC:IP".into());
+        return Err(if is_en() {
+            "Add at least one DC:IP entry".into()
+        } else {
+            "Добавьте хотя бы один DC:IP".into()
+        });
     }
     Ok(out)
 }
@@ -354,5 +376,18 @@ mod tests {
     fn secret_validation() {
         assert!(is_hex_secret("00112233445566778899aabbccddeeff"));
         assert!(!is_hex_secret("xyz"));
+    }
+
+    #[test]
+    fn language_defaults_and_normalizes() {
+        let cfg: AppConfig = serde_json::from_str(r#"{"general":{"auto_update":false}}"#).unwrap();
+        assert_eq!(cfg.general.language, "ru");
+        let mut cfg = AppConfig::default();
+        cfg.general.language = "en".into();
+        cfg.normalize();
+        assert_eq!(cfg.general.language, "en");
+        cfg.general.language = "something".into();
+        cfg.normalize();
+        assert_eq!(cfg.general.language, "ru");
     }
 }

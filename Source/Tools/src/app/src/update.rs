@@ -1,4 +1,5 @@
 use crate::config::{AppConfig, Paths};
+use crate::i18n::{is_en, tr};
 use serde::Deserialize;
 use std::fs::{self, File};
 use std::io::{Read, Write};
@@ -153,10 +154,17 @@ pub fn check_updates(paths: &Paths, cfg: &AppConfig) -> AvailableUpdates {
             if out.app_newer() && out.app_asset_url.is_empty() {
                 append_error(
                     &mut out.error,
-                    format!(
-                        "В релизе TgBotBridge v{} нет ZIP-архива для обновления",
-                        out.app_latest
-                    ),
+                    if is_en() {
+                        format!(
+                            "Release TgBotBridge v{} has no ZIP archive for update",
+                            out.app_latest
+                        )
+                    } else {
+                        format!(
+                            "В релизе TgBotBridge v{} нет ZIP-архива для обновления",
+                            out.app_latest
+                        )
+                    },
                 );
             }
         }
@@ -190,8 +198,8 @@ pub fn apply_updates(
         st.finished = false;
         st.restart_required = false;
         st.error = None;
-        st.title = "Проверка обновлений".into();
-        st.detail = "Получение информации о релизах...".into();
+        st.title = tr("Проверка обновлений", "Checking for updates").into();
+        st.detail = tr("Получение информации о релизах...", "Fetching release information...").into();
     }
 
     // TgBotBridge itself has priority: its release archive already contains
@@ -201,18 +209,18 @@ pub fn apply_updates(
             let version = normalize_version(&rel.tag_name);
             if version_gt(&version, APP_CURRENT_VERSION) {
                 let asset = select_app_asset(&rel.assets).ok_or_else(|| {
-                    format!("В релизе TgBotBridge v{version} нет ZIP-архива для обновления")
+                    if is_en() { format!("Release TgBotBridge v{version} has no ZIP archive for update") } else { format!("В релизе TgBotBridge v{version} нет ZIP-архива для обновления") }
                 })?;
                 set_status(
                     status,
-                    "Загрузка TgBotBridge",
-                    &format!("Версия v{version} ({})", asset.name),
+                    tr("Загрузка TgBotBridge", "Downloading TgBotBridge"),
+                    &if is_en() { format!("Version v{version} ({})", asset.name) } else { format!("Версия v{version} ({})", asset.name) },
                 );
                 let payload = stage_app_update(paths, &version, &asset.browser_download_url, status)?;
                 set_status(
                     status,
-                    "Подготовка перезапуска",
-                    &format!("Версия v{version}"),
+                    tr("Подготовка перезапуска", "Preparing restart"),
+                    &format!("{} v{version}", tr("Версия", "Version")),
                 );
                 spawn_applier(paths, &payload)?;
                 cfg.components.last_update_check = now_secs();
@@ -221,8 +229,8 @@ pub fn apply_updates(
                     st.busy = false;
                     st.finished = true;
                     st.restart_required = true;
-                    st.title = "TgBotBridge обновлён".into();
-                    st.detail = format!("Версия v{version}: перезапуск...");
+                    st.title = tr("TgBotBridge обновлён", "TgBotBridge updated").into();
+                    st.detail = format!("{} v{version}: {}...", tr("Версия", "Version"), tr("перезапуск", "restarting"));
                 }
                 crate::log_line(&format!(
                     "TgBotBridge v{version} staged, restarting application"
@@ -240,8 +248,8 @@ pub fn apply_updates(
     let version = normalize_version(&release.tag_name);
     set_status(
         status,
-        "Загрузка tg-ws-proxy",
-        &format!("Версия v{version}"),
+        tr("Загрузка tg-ws-proxy", "Downloading tg-ws-proxy"),
+        &format!("{} v{version}", tr("Версия", "Version")),
     );
     update_tgws(paths, &version, status)?;
 
@@ -253,7 +261,7 @@ pub fn apply_updates(
         st.busy = false;
         st.finished = true;
         st.restart_required = false;
-        st.detail = "Компонент обновлён".into();
+        st.detail = tr("Компонент обновлён", "Component updated").into();
     }
     crate::log_line("tg-ws-proxy updated");
     Ok(UpdateOutcome::Components)
@@ -277,20 +285,24 @@ fn stage_app_update(
     let _ = fs::remove_dir_all(&base);
     fs::create_dir_all(&base).map_err(|e| format!("create update dir: {e}"))?;
     let zip_path = base.join("release.zip");
-    set_status(status, "Загрузка TgBotBridge", &format!("Версия v{version}"));
+    set_status(
+        status,
+        tr("Загрузка TgBotBridge", "Downloading TgBotBridge"),
+        &format!("{} v{version}", tr("Версия", "Version")),
+    );
     download(url, &zip_path)?;
 
-    set_status(status, "Распаковка TgBotBridge", &format!("Версия v{version}"));
+    set_status(status, tr("Распаковка TgBotBridge", "Extracting TgBotBridge"), &format!("{} v{version}", tr("Версия", "Version")));
     let extracted = base.join("extracted");
     extract_zip(&zip_path, &extracted)?;
     let root = find_app_root(&extracted).ok_or_else(|| {
-        "В архиве обновления не найдены TgBotBridge.exe и components.zip".to_string()
+        tr("В архиве обновления не найдены TgBotBridge.exe и components.zip", "TgBotBridge.exe and components.zip were not found in the update archive").to_string()
     })?;
     if !file_has_magic(&root.join("TgBotBridge.exe"), b"MZ") {
-        return Err("TgBotBridge.exe в архиве обновления повреждён".into());
+        return Err(tr("TgBotBridge.exe в архиве обновления повреждён", "TgBotBridge.exe in the update archive is corrupted").into());
     }
     if !file_has_magic(&root.join("components.zip"), b"PK") {
-        return Err("components.zip в архиве обновления повреждён".into());
+        return Err(tr("components.zip в архиве обновления повреждён", "components.zip in the update archive is corrupted").into());
     }
 
     let payload = base.join("payload");
@@ -485,13 +497,13 @@ fn update_tgws(
     let _ = fs::remove_dir_all(&temp_dir);
     fs::create_dir_all(&temp_dir).map_err(|e| e.to_string())?;
     let zip_path = temp_dir.join("tgws-src.zip");
-    set_status(status, "Загрузка tg-ws-proxy", &format!("v{version}"));
+    set_status(status, tr("Загрузка tg-ws-proxy", "Downloading tg-ws-proxy"), &format!("v{version}"));
     download(&url, &zip_path)?;
 
     set_status(
         status,
-        "Распаковка tg-ws-proxy",
-        "Обновление proxy и utils",
+        tr("Распаковка tg-ws-proxy", "Extracting tg-ws-proxy"),
+        tr("Обновление proxy и utils", "Updating proxy and utils"),
     );
     let mut archive = zip::ZipArchive::new(File::open(&zip_path).map_err(|e| e.to_string())?)
         .map_err(|e| format!("zip: {e}"))?;
@@ -522,7 +534,7 @@ fn update_tgws(
         fs::write(out, buf).map_err(|e| e.to_string())?;
     }
     if !staging.join("proxy").join("tg_ws_proxy.py").exists() {
-        return Err("В архиве tg-ws-proxy не найден proxy/tg_ws_proxy.py".into());
+        return Err(tr("В архиве tg-ws-proxy не найден proxy/tg_ws_proxy.py", "proxy/tg_ws_proxy.py not found in the tg-ws-proxy archive").into());
     }
 
     let app_dir = paths.tgws_app();

@@ -290,25 +290,30 @@ fn show_menu(hwnd: HWND) {
         }
         let visible = IsWindowVisible(main) != 0;
         let toggle_text = to_wide(if visible {
-            "Свернуть окно"
+            crate::i18n::tr("Свернуть окно", "Hide window")
         } else {
-            "Восстановить окно"
+            crate::i18n::tr("Восстановить окно", "Show window")
         });
         AppendMenuW(menu, MF_STRING, MENU_TOGGLE, toggle_text.as_ptr());
         AppendMenuW(
             menu,
             MF_STRING,
             MENU_SETTINGS,
-            to_wide("Показать настройки").as_ptr(),
+            to_wide(crate::i18n::tr("Показать настройки", "Open settings")).as_ptr(),
         );
         AppendMenuW(
             menu,
             MF_STRING,
             MENU_STOP,
-            to_wide("Остановить службы").as_ptr(),
+            to_wide(crate::i18n::tr("Остановить службы", "Stop services")).as_ptr(),
         );
         AppendMenuW(menu, MF_SEPARATOR, 0, std::ptr::null());
-        AppendMenuW(menu, MF_STRING, MENU_EXIT, to_wide("Выход").as_ptr());
+        AppendMenuW(
+            menu,
+            MF_STRING,
+            MENU_EXIT,
+            to_wide(crate::i18n::tr("Выход", "Exit")).as_ptr(),
+        );
 
         let mut pt = POINT { x: 0, y: 0 };
         GetCursorPos(&mut pt);
